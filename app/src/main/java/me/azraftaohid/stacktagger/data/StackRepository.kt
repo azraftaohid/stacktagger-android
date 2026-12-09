@@ -2,9 +2,9 @@ package me.azraftaohid.stacktagger.data
 
 import android.content.Context
 import android.net.Uri
-import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -15,8 +15,14 @@ import me.azraftaohid.stacktagger.data.db.TagItemEntity
 import me.azraftaohid.stacktagger.data.db.toDomain
 import me.azraftaohid.stacktagger.data.db.toEntity
 import me.azraftaohid.stacktagger.data.demo.DemoContent
+import me.azraftaohid.stacktagger.data.files.ImageFileStore
+import me.azraftaohid.stacktagger.data.files.ImportBatch
+import me.azraftaohid.stacktagger.data.files.ImportedImage
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.model.AppSettings
+import me.azraftaohid.stacktagger.domain.model.CreatedStack
 import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.ImportResult
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
@@ -25,9 +31,13 @@ import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 
-class StackRepository(private val stackDao: StackDao, private val appContext: Context) {
+class StackRepository(
+    private val stackDao: StackDao,
+    private val fileStore: ImageFileStore,
+    private val appContext: Context
+) {
     val allStacks: Flow<List<ImageStack>> = stackDao.observeAllStacks().map { list ->
-        list.map { details -> details.toDomain { LocalImageStorage.resolve(appContext, it) } }
+        list.map { details -> details.toDomain(fileStore::resolve) }
     }
 
     /**
@@ -40,42 +50,36 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         incrementConfig: IncrementConfig,
         defaultStyle: TagStyle,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
-    ): String? = withContext(Dispatchers.IO) {
+    ): CreatedStack {
         val stackId = UUID.randomUUID().toString()
-        val now = System.currentTimeMillis()
-        val total = uris.size
-
-        val importedImages = uris.mapIndexedNotNull { index, uri ->
-            onProgress(index + 1, total)
-            LocalImageStorage.importGalleryImage(
-                context = appContext,
-                stackId = stackId,
-                sourceUri = uri,
-                displayOrder = index
-            )
-        }
-
-        if (importedImages.isEmpty()) {
-            File(appContext.filesDir, "stacks/$stackId").deleteRecursively()
-            return@withContext null
+        val batch = fileStore.importImages(
+            stackId = stackId,
+            sourceUris = uris.map(Uri::toString),
+            maxDimension = AppSettings.DEFAULT_MAX_IMPORT_DIMENSION,
+            onProgress = onProgress
+        )
+        if (batch.images.isEmpty()) {
+            fileStore.deleteStackDirectory(stackId)
+            return CreatedStack(stackId = null, importResult = batch.result)
         }
 
         val stackEntity = ImageStackEntity(
             id = stackId,
             name = name.ifBlank { "Untitled Stack" },
-            createdAt = now,
+            createdAt = System.currentTimeMillis(),
             incrementConfig = incrementConfig,
             currentDefaultStyle = defaultStyle,
             currentCounterValue = incrementConfig.startValue,
             retroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
             retroactiveSequencePreference = RetroactiveStylePreference.ASK_ALWAYS
         )
-
-        stackDao.insertStackWithImagesAndTags(
-            stack = stackEntity,
-            images = importedImages
-        )
-        stackId
+        insertOrDeleteFiles(batch) {
+            stackDao.insertStackWithImagesAndTags(
+                stack = stackEntity,
+                images = batch.images.mapIndexed { index, image -> image.toEntity(stackId, index) }
+            )
+        }
+        return CreatedStack(stackId = stackId, importResult = batch.result)
     }
 
     suspend fun loadDemoStack(customName: String? = null): String? = withContext(Dispatchers.IO) {
@@ -101,7 +105,7 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
             StackImageEntity(
                 id = img.id,
                 stackId = img.stackId,
-                relativePath = LocalImageStorage.relativePathOf(appContext, img.filePath),
+                relativePath = fileStore.relativePathOf(img.filePath),
                 displayOrder = img.displayOrder,
                 intrinsicWidth = img.intrinsicWidth,
                 intrinsicHeight = img.intrinsicHeight,
@@ -155,24 +159,52 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         stackId: String,
         uris: List<Uri>,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
-    ): Int = withContext(Dispatchers.IO) {
-        val details = stackDao.getStackWithDetails(stackId) ?: return@withContext 0
+    ): ImportResult {
+        val details = stackDao.getStackWithDetails(stackId)
+            ?: return ImportResult(imported = 0, failed = uris.size)
         val currentMaxOrder = details.images.maxOfOrNull { it.displayOrder } ?: -1
-        val total = uris.size
-        val added = uris.mapIndexedNotNull { idx, uri ->
-            onProgress(idx + 1, total)
-            LocalImageStorage.importGalleryImage(
-                context = appContext,
-                stackId = stackId,
-                sourceUri = uri,
-                displayOrder = currentMaxOrder + 1 + idx
-            )
+        val batch = fileStore.importImages(
+            stackId = stackId,
+            sourceUris = uris.map(Uri::toString),
+            maxDimension = AppSettings.DEFAULT_MAX_IMPORT_DIMENSION,
+            onProgress = onProgress
+        )
+        if (batch.images.isNotEmpty()) {
+            insertOrDeleteFiles(batch) {
+                stackDao.insertImages(
+                    batch.images.mapIndexed { index, image ->
+                        image.toEntity(stackId, currentMaxOrder + 1 + index)
+                    }
+                )
+            }
         }
-        if (added.isNotEmpty()) {
-            stackDao.insertImages(added)
-        }
-        added.size
+        return batch.result
     }
+
+    /** Runs [insert]; if it fails or is cancelled, deletes the files the import wrote. */
+    private suspend fun insertOrDeleteFiles(batch: ImportBatch, insert: suspend () -> Unit) {
+        var committed = false
+        try {
+            insert()
+            committed = true
+        } finally {
+            if (!committed) {
+                withContext(NonCancellable) {
+                    fileStore.deleteFiles(batch.images.map { it.relativePath })
+                }
+            }
+        }
+    }
+
+    private fun ImportedImage.toEntity(stackId: String, displayOrder: Int) = StackImageEntity(
+        id = id,
+        stackId = stackId,
+        relativePath = relativePath,
+        displayOrder = displayOrder,
+        intrinsicWidth = width,
+        intrinsicHeight = height,
+        title = "Photo ${displayOrder + 1}"
+    )
 
     suspend fun appendSamplePhoto(stackId: String): StackImage? = withContext(Dispatchers.IO) {
         if (!DemoContent.isAvailable) return@withContext null
@@ -182,14 +214,14 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         val chosen = StackImageEntity(
             id = generated.id,
             stackId = generated.stackId,
-            relativePath = LocalImageStorage.relativePathOf(appContext, generated.filePath),
+            relativePath = fileStore.relativePathOf(generated.filePath),
             displayOrder = generated.displayOrder,
             intrinsicWidth = generated.intrinsicWidth,
             intrinsicHeight = generated.intrinsicHeight,
             title = generated.title
         )
         stackDao.insertImages(listOf(chosen))
-        chosen.toDomain { LocalImageStorage.resolve(appContext, it) }
+        chosen.toDomain(fileStore::resolve)
     }
 
     suspend fun placeTag(
@@ -266,9 +298,9 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         stackDao.clearAllTags(stackId, resetCounterToStart)
     }
 
-    suspend fun deleteStack(stackId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteStack(stackId: String) {
         stackDao.deleteStackById(stackId)
-        File(appContext.filesDir, "stacks/$stackId").deleteRecursively()
+        fileStore.deleteStackDirectory(stackId)
     }
 
     companion object {

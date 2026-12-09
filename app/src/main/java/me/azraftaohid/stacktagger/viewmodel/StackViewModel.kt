@@ -20,6 +20,7 @@ import me.azraftaohid.stacktagger.data.StackExportEngine
 import me.azraftaohid.stacktagger.data.StackRepository
 import me.azraftaohid.stacktagger.data.db.StackDatabase
 import me.azraftaohid.stacktagger.data.demo.DemoContent
+import me.azraftaohid.stacktagger.data.files.ImageFileStore
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
@@ -87,7 +88,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val db = StackDatabase.getInstance(application)
-        repository = StackRepository(db.stackDao(), application)
+        repository = StackRepository(db.stackDao(), ImageFileStore(application), application)
 
         uiState = combine(
             repository.allStacks,
@@ -181,7 +182,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 startValue = max(0, startValue),
                 stepValue = 1
             )
-            val stackId = repository.createStackFromGallery(
+            val created = repository.createStackFromGallery(
                 name = cleanName,
                 uris = uris,
                 incrementConfig = config,
@@ -198,6 +199,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             )
+            val stackId = created.stackId
             if (stackId == null) {
                 internalState.update { it.copy(importProgress = null) }
                 _events.emit(UiEvent.ShowSnackbar("Could not import the selected photos."))
@@ -210,7 +212,13 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     selectedImageId = null
                 )
             }
-            _events.emit(UiEvent.ShowSnackbar("Created \"$cleanName\" (${uris.size} photos)"))
+            val result = created.importResult
+            val counts = if (result.failed > 0) {
+                "${result.imported} imported, ${result.failed} failed"
+            } else {
+                "${result.imported} photos"
+            }
+            _events.emit(UiEvent.ShowSnackbar("Created \"$cleanName\" ($counts)"))
         }
     }
 
@@ -257,7 +265,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
-            val count = repository.appendGalleryImages(
+            val result = repository.appendGalleryImages(
                 stackId = stack.id,
                 uris = uris,
                 onProgress = { current, total ->
@@ -273,9 +281,15 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
             internalState.update { it.copy(importProgress = null) }
-            if (count > 0) {
-                _events.emit(UiEvent.ShowSnackbar("Added $count photo(s)"))
+            val message = when {
+                result.imported == 0 -> "Could not import the selected photos."
+
+                result.failed > 0 ->
+                    "Added photos (${result.imported} imported, ${result.failed} failed)"
+
+                else -> "Added ${result.imported} photo(s)"
             }
+            _events.emit(UiEvent.ShowSnackbar(message))
         }
     }
 

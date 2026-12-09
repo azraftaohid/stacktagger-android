@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.azraftaohid.stacktagger.R
+import me.azraftaohid.stacktagger.data.files.sampleSizeAtMost
 import me.azraftaohid.stacktagger.domain.logic.CsvReportFormatter
 import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
 import me.azraftaohid.stacktagger.domain.model.ImageStack
@@ -205,7 +206,7 @@ object StackExportEngine {
         BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
         if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
 
-        val sampleSize = LocalImageStorage.calculateInSampleSize(
+        val sampleSize = sampleSizeAtMost(
             boundsOpts.outWidth,
             boundsOpts.outHeight,
             MAX_EXPORT_DIMENSION

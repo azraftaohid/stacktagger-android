@@ -78,7 +78,6 @@ android {
             "IconLauncherShape", // 7.5
             "MonochromeLauncherIcon", // 7.5
             "IconLocation", // 7.5
-            "ExifInterface", // 3.5
             "UseKtx" // 7.3
         )
     }
@@ -94,6 +93,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

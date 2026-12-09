@@ -10,10 +10,6 @@
     <ID>LargeClass:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
     <ID>LongMethod:ExampleRobolectricTest.kt$ExampleRobolectricTest$@Test fun `selective sequence format variation update modifies only checked variations`()</ID>
     <ID>LongMethod:StackExportEngine.kt$StackExportEngine$private fun drawTagOnCanvas( canvas: Canvas, tag: TagItem, imageWidthPx: Float, imageHeightPx: Float, typeface: Typeface )</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$180f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$270f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$90f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$92</ID>
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.08f</ID>
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.22f</ID>
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.95f</ID>
@@ -28,9 +24,7 @@
     <ID>MagicNumber:StackViewModel.kt$StackViewModel$5000</ID>
     <ID>MatchingDeclarationName:TagBadgeComposable.kt$MeasuredTagDimensions</ID>
     <ID>ReturnCount:StackExportEngine.kt$StackExportEngine$fun renderAnnotatedBitmap(image: StackImage, tags: List&lt;TagItem&gt;, typeface: Typeface): Bitmap?</ID>
-    <ID>SwallowedException:LocalImageStorage.kt$LocalImageStorage$e: OutOfMemoryError</ID>
     <ID>SwallowedException:StackExportEngine.kt$StackExportEngine$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:LocalImageStorage.kt$LocalImageStorage$e: Exception</ID>
     <ID>TooGenericExceptionCaught:StackExportEngine.kt$StackExportEngine$e: Exception</ID>
     <ID>TooManyFunctions:StackRepository.kt$StackRepository</ID>
     <ID>TooManyFunctions:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
