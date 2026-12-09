@@ -35,7 +35,7 @@ object CsvReportFormatter {
         val sortedTags = stack.tags.sortedWith(
             compareBy<TagItem> { imagesById[it.imageId]?.displayOrder ?: 0 }
                 .thenBy { it.sequenceNumber }
-                .thenBy { it.createdAt }
+                .thenBy { it.placementOrder }
         )
         val sb = StringBuilder(BOM)
         sb.append(HEADER.joinToString(",") { textCell(it) }).append(LINE_END)

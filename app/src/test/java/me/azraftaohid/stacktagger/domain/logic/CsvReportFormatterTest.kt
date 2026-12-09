@@ -73,4 +73,43 @@ class CsvReportFormatterTest {
         assertEquals("\"Shelf, A\",1,Front,'=1+1,1,0.2500,0.5000,PILL_BADGE,true", lines[1])
         assertEquals("", lines[2])
     }
+
+    @Test
+    fun `tags with equal sequence numbers are ordered by placement order not createdAt`() {
+        val config = IncrementConfig(prefix = "bag-")
+        fun tag(id: String, createdAt: Long, placementOrder: Long) = TagItem(
+            id = id,
+            imageId = "i1",
+            stackId = "s",
+            label = id,
+            sequenceNumber = 1,
+            normalizedX = 0.5f,
+            normalizedY = 0.5f,
+            style = TagStyle(),
+            incrementConfigSnapshot = config,
+            isCustomLabel = true,
+            createdAt = createdAt,
+            placementOrder = placementOrder
+        )
+        val stack = ImageStack(
+            id = "s",
+            name = "S",
+            createdAt = 0L,
+            images = listOf(StackImage("i1", "s", "/x.jpg", 0, 100, 100, "Front")),
+            tags = listOf(
+                tag("second", createdAt = 1L, placementOrder = 2L),
+                tag("first", createdAt = 2L, placementOrder = 1L)
+            ),
+            incrementConfig = config,
+            currentDefaultStyle = TagStyle(),
+            currentCounterValue = 2
+        )
+        val labels = CsvReportFormatter.format(stack)
+            .removePrefix(CsvReportFormatter.BOM)
+            .split("\r\n")
+            .drop(1)
+            .filter { it.isNotEmpty() }
+            .map { it.split(",")[3] }
+        assertEquals(listOf("first", "second"), labels)
+    }
 }
