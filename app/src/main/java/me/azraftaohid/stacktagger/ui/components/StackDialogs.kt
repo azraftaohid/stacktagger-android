@@ -57,13 +57,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.R
-import me.azraftaohid.stacktagger.model.ImageStack
-import me.azraftaohid.stacktagger.model.RetroactiveStylePreference
-import me.azraftaohid.stacktagger.model.SequenceFormatVariation
-import me.azraftaohid.stacktagger.model.SequenceFormatter
-import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagShapeStyle
-import me.azraftaohid.stacktagger.model.TagStyle
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.model.TagStyle
 import me.azraftaohid.stacktagger.viewmodel.ImportProgressState
 import me.azraftaohid.stacktagger.viewmodel.PendingSequenceChange
 

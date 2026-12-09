@@ -25,26 +25,9 @@
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$255</ID>
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$8</ID>
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$94</ID>
-    <ID>MagicNumber:StackModels.kt$SequenceFormatter$26</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.034f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.13f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.25f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.28f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.38f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.42f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.45f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.62f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.68f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$0.6f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$1.5f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$11f</ID>
-    <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$160f</ID>
     <ID>MagicNumber:StackViewModel.kt$StackViewModel$5000</ID>
     <ID>MatchingDeclarationName:TagBadgeComposable.kt$MeasuredTagDimensions</ID>
-    <ID>MaxLineLength:StackExportEngine.kt$StackExportEngine$"$stackTitle,$orderNum,$imgTitle,$label,${tag.sequenceNumber},$normX,$normY,${tag.style.shapeStyle.name},${tag.isCustomLabel}"</ID>
-    <ID>MaxLineLength:StackExportEngine.kt$StackExportEngine$"Stack Name,Image Order,Image Title,Tag Label,Sequence Number,Normalized X,Normalized Y,Shape Style,Custom Label"</ID>
     <ID>ReturnCount:StackDatabase.kt$StackDao$@Transaction suspend fun applySequenceChanges( stackId: String, newConfig: IncrementConfig, newCounterValue: Int, selectedVariationsToUpdate: Set&lt;SequenceFormatVariation&gt;, newPreference: RetroactiveStylePreference? ): Int</ID>
-    <ID>ReturnCount:StackDatabase.kt$StackDao$@Transaction suspend fun deleteTagWithOptionalRenumber( stackId: String, tagId: String, renumberSubsequent: Boolean )</ID>
     <ID>ReturnCount:StackExportEngine.kt$StackExportEngine$fun renderAnnotatedBitmap(image: StackImage, tags: List&lt;TagItem&gt;, typeface: Typeface): Bitmap?</ID>
     <ID>SwallowedException:LocalImageStorage.kt$LocalImageStorage$e: OutOfMemoryError</ID>
     <ID>SwallowedException:StackExportEngine.kt$StackExportEngine$e: Exception</ID>

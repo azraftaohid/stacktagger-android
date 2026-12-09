@@ -58,10 +58,10 @@ import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import me.azraftaohid.stacktagger.model.StackImage
-import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagMetricsCalculator
-import me.azraftaohid.stacktagger.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 
 @Composable
 fun ZoomableTaggingCanvas(

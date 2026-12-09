@@ -1,11 +1,11 @@
 package me.azraftaohid.stacktagger
 
-import me.azraftaohid.stacktagger.model.IncrementConfig
-import me.azraftaohid.stacktagger.model.IncrementStrategy
-import me.azraftaohid.stacktagger.model.SequenceFormatter
-import me.azraftaohid.stacktagger.model.TagMetricsCalculator
-import me.azraftaohid.stacktagger.model.TagShapeStyle
-import me.azraftaohid.stacktagger.model.TagStyle
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

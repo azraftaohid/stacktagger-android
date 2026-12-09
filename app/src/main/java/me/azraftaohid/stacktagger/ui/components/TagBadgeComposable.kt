@@ -23,9 +23,9 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlin.math.max
-import me.azraftaohid.stacktagger.model.TagRenderMetrics
-import me.azraftaohid.stacktagger.model.TagShapeStyle
-import me.azraftaohid.stacktagger.model.TagStyle
+import me.azraftaohid.stacktagger.domain.logic.TagRenderMetrics
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.model.TagStyle
 import me.azraftaohid.stacktagger.ui.theme.JetBrainsMonoFontFamily
 
 data class MeasuredTagDimensions(

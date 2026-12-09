@@ -9,15 +9,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.azraftaohid.stacktagger.data.demo.DemoContent
-import me.azraftaohid.stacktagger.model.ImageStack
-import me.azraftaohid.stacktagger.model.IncrementConfig
-import me.azraftaohid.stacktagger.model.RetroactiveStylePreference
-import me.azraftaohid.stacktagger.model.SequenceFormatVariation
-import me.azraftaohid.stacktagger.model.SequenceFormatter
-import me.azraftaohid.stacktagger.model.StackImage
-import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagShapeStyle
-import me.azraftaohid.stacktagger.model.TagStyle
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.model.TagStyle
 
 class StackRepository(private val stackDao: StackDao, private val appContext: Context) {
     val allStacks: Flow<List<ImageStack>> = stackDao.observeAllStacks().map { list ->

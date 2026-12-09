@@ -61,9 +61,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.io.File
 import me.azraftaohid.stacktagger.R
-import me.azraftaohid.stacktagger.model.ImageStack
-import me.azraftaohid.stacktagger.model.StackImage
-import me.azraftaohid.stacktagger.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.ui.components.QuickCounterAdjustDialog
 import me.azraftaohid.stacktagger.ui.components.ZoomableTaggingCanvas
 

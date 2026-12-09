@@ -21,14 +21,14 @@ import me.azraftaohid.stacktagger.data.StackDatabase
 import me.azraftaohid.stacktagger.data.StackExportEngine
 import me.azraftaohid.stacktagger.data.StackRepository
 import me.azraftaohid.stacktagger.data.demo.DemoContent
-import me.azraftaohid.stacktagger.model.ImageStack
-import me.azraftaohid.stacktagger.model.IncrementConfig
-import me.azraftaohid.stacktagger.model.RetroactiveStylePreference
-import me.azraftaohid.stacktagger.model.SequenceFormatVariation
-import me.azraftaohid.stacktagger.model.SequenceFormatter
-import me.azraftaohid.stacktagger.model.StackImage
-import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagStyle
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagStyle
 
 data class PendingSequenceChange(
     val newConfig: IncrementConfig,

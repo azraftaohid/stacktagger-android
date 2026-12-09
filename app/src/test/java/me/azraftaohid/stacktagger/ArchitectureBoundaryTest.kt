@@ -362,17 +362,9 @@ class ArchitectureBoundaryTest {
         // Transitional exempt list: may only shrink as files are refactored or deleted.
         private val LEGACY_EXEMPT_FILES = setOf(
             "app/src/main/java/me/azraftaohid/stacktagger/data/LocalImageStorage.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/data/StackDatabase.kt",
             "app/src/main/java/me/azraftaohid/stacktagger/data/StackExportEngine.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/data/StackRepository.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/model/StackModels.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/ui/components/ConfigBottomSheet.kt",
             "app/src/main/java/me/azraftaohid/stacktagger/ui/components/StackDialogs.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/ui/components/TagBadgeComposable.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/ui/components/ZoomableTaggingCanvas.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/ui/screens/StackWorkspaceScreen.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/ui/screens/StacksHomeScreen.kt",
-            "app/src/main/java/me/azraftaohid/stacktagger/viewmodel/StackViewModel.kt"
+            "app/src/main/java/me/azraftaohid/stacktagger/ui/screens/StacksHomeScreen.kt"
         )
     }
 }

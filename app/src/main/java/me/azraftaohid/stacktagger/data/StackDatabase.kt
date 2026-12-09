@@ -16,16 +16,16 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
-import kotlin.math.max
 import kotlinx.coroutines.flow.Flow
-import me.azraftaohid.stacktagger.model.ImageStack
-import me.azraftaohid.stacktagger.model.IncrementConfig
-import me.azraftaohid.stacktagger.model.RetroactiveStylePreference
-import me.azraftaohid.stacktagger.model.SequenceFormatVariation
-import me.azraftaohid.stacktagger.model.SequenceFormatter
-import me.azraftaohid.stacktagger.model.StackImage
-import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagStyle
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.logic.TagRenumbering
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagStyle
 
 @Entity(tableName = "image_stacks")
 data class ImageStackEntity(
@@ -126,21 +126,7 @@ data class StackWithDetails(
             compareBy<TagItemEntity> {
                 it.createdAt
             }.thenBy { it.sequenceNumber }
-        ).map {
-            TagItem(
-                id = it.id,
-                imageId = it.imageId,
-                stackId = it.stackId,
-                label = it.label,
-                sequenceNumber = it.sequenceNumber,
-                normalizedX = it.normalizedX,
-                normalizedY = it.normalizedY,
-                style = it.style,
-                incrementConfigSnapshot = it.incrementConfigSnapshot,
-                isCustomLabel = it.isCustomLabel,
-                createdAt = it.createdAt
-            )
-        },
+        ).map { it.toDomain() },
         incrementConfig = stack.incrementConfig,
         currentDefaultStyle = stack.currentDefaultStyle,
         currentCounterValue = stack.currentCounterValue,
@@ -148,6 +134,20 @@ data class StackWithDetails(
         retroactiveSequencePreference = stack.retroactiveSequencePreference
     )
 }
+
+fun TagItemEntity.toDomain(): TagItem = TagItem(
+    id = id,
+    imageId = imageId,
+    stackId = stackId,
+    label = label,
+    sequenceNumber = sequenceNumber,
+    normalizedX = normalizedX,
+    normalizedY = normalizedY,
+    style = style,
+    incrementConfigSnapshot = incrementConfigSnapshot,
+    isCustomLabel = isCustomLabel,
+    createdAt = createdAt
+)
 
 fun TagItem.toEntity(): TagItemEntity = TagItemEntity(
     id = id,
@@ -246,38 +246,21 @@ interface StackDao {
         renumberSubsequent: Boolean
     ) {
         val allTags = getTagsForStackOrdered(stackId)
-        val targetIndex = allTags.indexOfFirst { it.id == tagId }
-        if (targetIndex == -1) return
-        val deletedTag = allTags[targetIndex]
+        if (allTags.none { it.id == tagId }) return
         deleteTagById(tagId)
-
-        if (!renumberSubsequent) return
-
-        val subsequent = allTags.drop(targetIndex + 1)
-        if (subsequent.isNotEmpty()) {
-            val updatedSubsequent = subsequent.map { tag ->
-                val step = max(1, tag.incrementConfigSnapshot.stepValue)
-                val newSeq = max(0, tag.sequenceNumber - step)
-                val newLabel = if (tag.isCustomLabel) {
-                    tag.label
-                } else {
-                    SequenceFormatter.format(newSeq, tag.incrementConfigSnapshot)
-                }
-                tag.copy(
-                    sequenceNumber = newSeq,
-                    label = newLabel
-                )
+        val details = if (renumberSubsequent) getStackWithDetails(stackId) else null
+        if (details != null) {
+            val result = TagRenumbering.renumberAfterRemoval(
+                orderedTags = allTags.map { it.toDomain() },
+                removedTagIds = setOf(tagId),
+                currentCounterValue = details.stack.currentCounterValue,
+                stackConfig = details.stack.incrementConfig
+            )
+            if (result.updatedTags.isNotEmpty()) {
+                updateTags(result.updatedTags.map { it.toEntity() })
             }
-            updateTags(updatedSubsequent)
+            updateStack(details.stack.copy(currentCounterValue = result.newCounterValue))
         }
-
-        val details = getStackWithDetails(stackId) ?: return
-        val step = max(1, deletedTag.incrementConfigSnapshot.stepValue)
-        val newCounter = max(
-            details.stack.incrementConfig.startValue,
-            details.stack.currentCounterValue - step
-        )
-        updateStack(details.stack.copy(currentCounterValue = newCounter))
     }
 
     @Transaction

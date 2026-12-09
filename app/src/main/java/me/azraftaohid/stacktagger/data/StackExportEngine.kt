@@ -18,17 +18,17 @@ import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.azraftaohid.stacktagger.R
-import me.azraftaohid.stacktagger.model.ImageStack
-import me.azraftaohid.stacktagger.model.StackImage
-import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagMetricsCalculator
-import me.azraftaohid.stacktagger.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.logic.CsvReportFormatter
+import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 
 sealed class ExportResult {
     data class SavedToGallery(val count: Int) : ExportResult()
@@ -38,9 +38,6 @@ sealed class ExportResult {
 
 object StackExportEngine {
     private const val MAX_EXPORT_DIMENSION = 4096
-
-    internal fun formatCsvCoordinate(value: Float): String =
-        String.format(Locale.ROOT, "%.4f", value)
 
     suspend fun saveImagesToGallery(
         context: Context,
@@ -169,32 +166,7 @@ object StackExportEngine {
                 val cleanName = stack.name.replace(Regex("[^a-zA-Z0-9_-]"), "_")
                 val csvFile = File(exportDir, "${cleanName}_tags_report.csv")
 
-                val imageOrderMap = stack.images.associateBy { it.id }
-                val sb = StringBuilder()
-                sb.appendLine(
-                    "Stack Name,Image Order,Image Title,Tag Label,Sequence Number,Normalized X,Normalized Y,Shape Style,Custom Label"
-                )
-
-                val sortedTags = stack.tags.sortedWith(
-                    compareBy<TagItem> { imageOrderMap[it.imageId]?.displayOrder ?: 0 }
-                        .thenBy { it.sequenceNumber }
-                        .thenBy { it.createdAt }
-                )
-
-                for (tag in sortedTags) {
-                    val img = imageOrderMap[tag.imageId]
-                    val orderNum = (img?.displayOrder ?: 0) + 1
-                    val imgTitle = escapeCsv(img?.title ?: "Image $orderNum")
-                    val stackTitle = escapeCsv(stack.name)
-                    val label = escapeCsv(tag.label)
-                    val normX = formatCsvCoordinate(tag.normalizedX)
-                    val normY = formatCsvCoordinate(tag.normalizedY)
-                    sb.appendLine(
-                        "$stackTitle,$orderNum,$imgTitle,$label,${tag.sequenceNumber},$normX,$normY,${tag.style.shapeStyle.name},${tag.isCustomLabel}"
-                    )
-                }
-
-                csvFile.writeText(sb.toString(), Charsets.UTF_8)
+                csvFile.writeText(CsvReportFormatter.format(stack), Charsets.UTF_8)
                 val uri = FileProvider.getUriForFile(
                     context,
                     "${context.packageName}.fileprovider",
@@ -445,11 +417,4 @@ object StackExportEngine {
         val b = (argb and 0xFF).toInt()
         return android.graphics.Color.argb(finalAlpha, r, g, b)
     }
-
-    private fun escapeCsv(value: String): String =
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            "\"${value.replace("\"", "\"\"")}\""
-        } else {
-            value
-        }
 }

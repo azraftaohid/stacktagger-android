@@ -12,7 +12,7 @@ import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.azraftaohid.stacktagger.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.StackImage
 
 object LocalImageStorage {
     private const val MAX_IMPORT_DIMENSION = 4096

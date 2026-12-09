@@ -1,10 +1,10 @@
 package me.azraftaohid.stacktagger
 
 import java.util.Locale
-import me.azraftaohid.stacktagger.data.StackExportEngine
-import me.azraftaohid.stacktagger.model.IncrementConfig
-import me.azraftaohid.stacktagger.model.IncrementStrategy
-import me.azraftaohid.stacktagger.model.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.logic.CsvReportFormatter
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -54,6 +54,6 @@ class LocaleFormattingTest {
     fun csvCoordinateUsesDecimalPointUnderGermanLocale() {
         Locale.setDefault(Locale.GERMANY)
         assertEquals("0,2500", String.format(Locale.GERMANY, "%.4f", 0.25f))
-        assertEquals("0.2500", StackExportEngine.formatCsvCoordinate(0.25f))
+        assertEquals("0.2500", CsvReportFormatter.formatCoordinate(0.25f))
     }
 }

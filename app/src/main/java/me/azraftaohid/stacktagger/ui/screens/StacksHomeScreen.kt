@@ -61,7 +61,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import me.azraftaohid.stacktagger.R
-import me.azraftaohid.stacktagger.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.ImageStack
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
