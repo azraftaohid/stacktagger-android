@@ -16,6 +16,7 @@ import me.azraftaohid.stacktagger.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.model.SequenceFormatter
 import me.azraftaohid.stacktagger.model.StackImage
 import me.azraftaohid.stacktagger.model.TagItem
+import me.azraftaohid.stacktagger.model.TagShapeStyle
 import me.azraftaohid.stacktagger.model.TagStyle
 
 class StackRepository(private val stackDao: StackDao, private val appContext: Context) {
@@ -82,7 +83,14 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
             startValue = seed.startValue,
             stepValue = seed.stepValue
         )
-        val style = TagStyle()
+        val style = TagStyle(
+            sizeScale = 1.0f,
+            backgroundColorArgb = 0xFFFF6B2CL,
+            backgroundAlpha = 0.94f,
+            textColorArgb = 0xFFFFFFFFL,
+            borderColorArgb = 0xFFFFFFFFL,
+            shapeStyle = TagShapeStyle.PILL_BADGE
+        )
         val images = seed.images.map { img ->
             StackImage(
                 id = img.id,
