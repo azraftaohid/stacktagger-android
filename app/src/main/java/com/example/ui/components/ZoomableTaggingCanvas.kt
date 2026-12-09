@@ -58,6 +58,7 @@ import com.example.model.TagItem
 import com.example.model.TagMetricsCalculator
 import com.example.model.TagShapeStyle
 import java.io.File
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -354,7 +355,7 @@ fun ZoomableTaggingCanvas(
                     tint = MaterialTheme.colorScheme.secondary
                 )
                 Text(
-                    text = "${String.format("%.1f", zoomScale)}x • Reset",
+                    text = "${String.format(Locale.ROOT, "%.1f", zoomScale)}x • Reset",
                     style = MaterialTheme.typography.labelMedium,
                     color = Color.White
                 )

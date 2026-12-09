@@ -1,5 +1,6 @@
 package com.example.model
 
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -126,8 +127,8 @@ object SequenceFormatter {
     fun formatCoreValue(value: Int, strategy: IncrementStrategy): String {
         val safeVal = max(0, value)
         return when (strategy) {
-            IncrementStrategy.NUMERIC_PADDED_2 -> String.format("%02d", safeVal)
-            IncrementStrategy.NUMERIC_PADDED_3 -> String.format("%03d", safeVal)
+            IncrementStrategy.NUMERIC_PADDED_2 -> String.format(Locale.ROOT, "%02d", safeVal)
+            IncrementStrategy.NUMERIC_PADDED_3 -> String.format(Locale.ROOT, "%03d", safeVal)
             IncrementStrategy.NUMERIC_PLAIN -> safeVal.toString()
             IncrementStrategy.ALPHABETIC_UPPER -> toAlphabetic(max(1, safeVal), uppercase = true)
             IncrementStrategy.ALPHABETIC_LOWER -> toAlphabetic(max(1, safeVal), uppercase = false)

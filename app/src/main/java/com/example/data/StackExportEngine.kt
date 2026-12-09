@@ -25,6 +25,7 @@ import com.example.model.TagMetricsCalculator
 import com.example.model.TagShapeStyle
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,9 @@ sealed class ExportResult {
 
 object StackExportEngine {
     private const val MAX_EXPORT_DIMENSION = 4096
+
+    internal fun formatCsvCoordinate(value: Float): String =
+        String.format(Locale.ROOT, "%.4f", value)
 
     suspend fun saveImagesToGallery(
         context: Context,
@@ -184,8 +188,8 @@ object StackExportEngine {
                     val imgTitle = escapeCsv(img?.title ?: "Image $orderNum")
                     val stackTitle = escapeCsv(stack.name)
                     val label = escapeCsv(tag.label)
-                    val normX = String.format("%.4f", tag.normalizedX)
-                    val normY = String.format("%.4f", tag.normalizedY)
+                    val normX = formatCsvCoordinate(tag.normalizedX)
+                    val normY = formatCsvCoordinate(tag.normalizedY)
                     sb.appendLine(
                         "$stackTitle,$orderNum,$imgTitle,$label,${tag.sequenceNumber},$normX,$normY,${tag.style.shapeStyle.name},${tag.isCustomLabel}"
                     )
