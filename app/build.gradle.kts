@@ -61,6 +61,30 @@ android {
         includeInApk = false
         includeInBundle = true
     }
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        checkReleaseBuilds = true
+        // Time-dependent "newer version available" checks: they would break the gate whenever
+        // a library publishes a release. Dependency upgrades are a manual, separate task.
+        disable += setOf(
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "AndroidGradlePluginVersion",
+            "OldTargetApi"
+        )
+        // Gate debt (docs/MIGRATION.md): each ID is removed in the step named next to it.
+        // This list may only shrink.
+        disable += setOf(
+            "UnusedResources", // 2.6
+            "RedundantLabel", // 2.6
+            "IconLauncherShape", // 2.6
+            "MonochromeLauncherIcon", // 2.6
+            "IconLocation", // 2.6
+            "ExifInterface", // 3.5
+            "UseKtx" // 7.3
+        )
+    }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
