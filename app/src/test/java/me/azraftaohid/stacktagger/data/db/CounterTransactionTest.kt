@@ -210,4 +210,25 @@ class CounterTransactionTest {
         dao.setCounter("s", 42)
         assertEquals(42, counter())
     }
+
+    @Test
+    fun `placing on an unknown image returns null and writes nothing`() = runBlocking {
+        createStack()
+        val result = dao.placeTag("s", "missing", 0.5f, 0.5f, now = 1L)
+        assertNull(result)
+        assertTrue(dao.getTagsForStackOrdered("s").isEmpty())
+        assertEquals(1, counter())
+    }
+
+    @Test
+    fun `placing on another stack's image returns null and writes nothing`() = runBlocking {
+        createStack("s", images = listOf("a"))
+        createStack("t", images = listOf("c"))
+        val result = dao.placeTag("s", "c", 0.5f, 0.5f, now = 1L)
+        assertNull(result)
+        assertTrue(dao.getTagsForStackOrdered("s").isEmpty())
+        assertTrue(dao.getTagsForStackOrdered("t").isEmpty())
+        assertEquals(1, counter("s"))
+        assertEquals(1, counter("t"))
+    }
 }

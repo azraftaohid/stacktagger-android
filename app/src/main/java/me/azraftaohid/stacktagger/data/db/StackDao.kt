@@ -88,6 +88,9 @@ interface StackDao {
     @Query("DELETE FROM tag_items WHERE stackId = :stackId")
     suspend fun deleteTagsInStack(stackId: String)
 
+    @Query("SELECT COUNT(*) FROM stack_images WHERE id = :imageId AND stackId = :stackId")
+    suspend fun countImageInStack(stackId: String, imageId: String): Int
+
     @Query("SELECT * FROM stack_images WHERE stackId = :stackId")
     suspend fun getImagesInStack(stackId: String): List<StackImageEntity>
 
@@ -119,7 +122,8 @@ interface StackDao {
 
     /**
      * Places one tag labelled from the stored counter and advances the counter by one step,
-     * all in one transaction. Returns null when the stack does not exist.
+     * all in one transaction. Returns null, writing nothing, when the stack does not exist or
+     * [imageId] is not a photo of that stack.
      */
     @Transaction
     suspend fun placeTag(
@@ -129,7 +133,8 @@ interface StackDao {
         normalizedY: Float,
         now: Long
     ): TagItemEntity? {
-        val stack = getStack(stackId) ?: return null
+        val stack = getStack(stackId)
+        if (stack == null || countImageInStack(stackId, imageId) == 0) return null
         val config = stack.incrementConfig
         val sequence = SequenceFormatter.clampCounter(stack.currentCounterValue, config.strategy)
         val tag = TagItemEntity(
