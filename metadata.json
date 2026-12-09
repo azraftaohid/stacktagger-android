@@ -1,6 +1,0 @@
-{
-  "name": "StackTagger",
-  "description": "Interactive multi-image item tagging and counting workspace with shared cross-image sequence counters, customizable tag styles, retroactive styling rules, and annotated photo/CSV export.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
