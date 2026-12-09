@@ -88,6 +88,15 @@ interface StackDao {
     @Query("DELETE FROM tag_items WHERE stackId = :stackId")
     suspend fun deleteTagsInStack(stackId: String)
 
+    @Query("SELECT * FROM stack_images WHERE stackId = :stackId")
+    suspend fun getImagesInStack(stackId: String): List<StackImageEntity>
+
+    @Query("DELETE FROM tag_items WHERE imageId = :imageId")
+    suspend fun deleteTagsOfImage(imageId: String)
+
+    @Query("DELETE FROM stack_images WHERE id = :imageId")
+    suspend fun deleteImageById(imageId: String)
+
     @Transaction
     suspend fun insertStackWithImagesAndTags(
         stack: ImageStackEntity,
@@ -212,6 +221,41 @@ interface StackDao {
             }
             writeCounter(stackId, result.newCounterValue)
         }
+    }
+
+    /**
+     * Removes one photo and its tags in one transaction. With [renumberSubsequent], the
+     * remaining tags and the counter shift down as if each removed tag were deleted with
+     * renumbering. Returns the removed photo's relative path so the caller can delete the file
+     * after commit, or null when the photo is not in the stack or is its last photo.
+     */
+    @Transaction
+    suspend fun removeImage(
+        stackId: String,
+        imageId: String,
+        renumberSubsequent: Boolean
+    ): String? {
+        val images = getImagesInStack(stackId)
+        val target = images.find { it.id == imageId }?.takeIf { images.size > 1 }
+        val stack = getStack(stackId)
+        if (target == null || stack == null) return null
+        val allTags = getTagsForStackOrdered(stackId)
+        val removedTagIds = allTags.filter { it.imageId == imageId }.map { it.id }.toSet()
+        deleteTagsOfImage(imageId)
+        deleteImageById(imageId)
+        if (renumberSubsequent && removedTagIds.isNotEmpty()) {
+            val result = TagRenumbering.renumberAfterRemoval(
+                orderedTags = allTags.map { it.toDomain() },
+                removedTagIds = removedTagIds,
+                currentCounterValue = stack.currentCounterValue,
+                stackConfig = stack.incrementConfig
+            )
+            if (result.updatedTags.isNotEmpty()) {
+                updateTags(result.updatedTags.map { it.toEntity() })
+            }
+            writeCounter(stackId, result.newCounterValue)
+        }
+        return target.relativePath
     }
 
     @Transaction

@@ -1,11 +1,10 @@
 package me.azraftaohid.stacktagger.data
 
 import android.content.Context
-import android.net.Uri
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.azraftaohid.stacktagger.data.db.ImageStackEntity
@@ -18,8 +17,9 @@ import me.azraftaohid.stacktagger.data.demo.DemoContent
 import me.azraftaohid.stacktagger.data.files.ImageFileStore
 import me.azraftaohid.stacktagger.data.files.ImportBatch
 import me.azraftaohid.stacktagger.data.files.ImportedImage
+import me.azraftaohid.stacktagger.domain.SettingsRepository
+import me.azraftaohid.stacktagger.domain.StackRepository
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
-import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.domain.model.CreatedStack
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.ImportResult
@@ -27,42 +27,45 @@ import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 
-class StackRepository(
+/**
+ * Room-backed [StackRepository]. Counter changes run as DAO transactions that read the counter
+ * from the database; photo files are written and deleted only through [ImageFileStore], and
+ * deleted only after the database change commits.
+ */
+class RoomStackRepository(
     private val stackDao: StackDao,
     private val fileStore: ImageFileStore,
-    private val appContext: Context
-) {
-    val allStacks: Flow<List<ImageStack>> = stackDao.observeAllStacks().map { list ->
-        list.map { details -> details.toDomain(fileStore::resolve) }
-    }
+    private val settingsRepository: SettingsRepository,
+    context: Context
+) : StackRepository {
+    private val appContext = context.applicationContext
 
-    /**
-     * Imports gallery images with progress updates BEFORE inserting the stack and images
-     * together in a single Room transaction so an empty 0-image stack never appears in the list.
-     */
-    suspend fun createStackFromGallery(
+    override fun observeStackSummaries(): Flow<List<StackSummary>> =
+        stackDao.observeStackSummaries().map { rows ->
+            rows.map { it.toDomain(fileStore::resolve) }
+        }
+
+    override fun observeStack(stackId: String): Flow<ImageStack?> =
+        stackDao.observeStack(stackId).map { it?.toDomain(fileStore::resolve) }
+
+    override suspend fun createStack(
         name: String,
-        uris: List<Uri>,
         incrementConfig: IncrementConfig,
         defaultStyle: TagStyle,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+        sourceUris: List<String>,
+        onProgress: (current: Int, total: Int) -> Unit
     ): CreatedStack {
         val stackId = UUID.randomUUID().toString()
-        val batch = fileStore.importImages(
-            stackId = stackId,
-            sourceUris = uris.map(Uri::toString),
-            maxDimension = AppSettings.DEFAULT_MAX_IMPORT_DIMENSION,
-            onProgress = onProgress
-        )
+        val batch = importBatch(stackId, sourceUris, onProgress)
         if (batch.images.isEmpty()) {
             fileStore.deleteStackDirectory(stackId)
             return CreatedStack(stackId = null, importResult = batch.result)
         }
-
         val stackEntity = ImageStackEntity(
             id = stackId,
             name = name.ifBlank { "Untitled Stack" },
@@ -82,8 +85,29 @@ class StackRepository(
         return CreatedStack(stackId = stackId, importResult = batch.result)
     }
 
-    suspend fun loadDemoStack(customName: String? = null): String? = withContext(Dispatchers.IO) {
-        if (!DemoContent.isAvailable) return@withContext null
+    override suspend fun appendImages(
+        stackId: String,
+        sourceUris: List<String>,
+        onProgress: (current: Int, total: Int) -> Unit
+    ): ImportResult {
+        val details = stackDao.getStackWithDetails(stackId)
+            ?: return ImportResult(imported = 0, failed = sourceUris.size)
+        val firstOrder = (details.images.maxOfOrNull { it.displayOrder } ?: -1) + 1
+        val batch = importBatch(stackId, sourceUris, onProgress)
+        if (batch.images.isNotEmpty()) {
+            insertOrDeleteFiles(batch) {
+                stackDao.insertImages(
+                    batch.images.mapIndexed { index, image ->
+                        image.toEntity(stackId, firstOrder + index)
+                    }
+                )
+            }
+        }
+        return batch.result
+    }
+
+    override suspend fun loadDemoStack(name: String?): String? {
+        if (!DemoContent.isAvailable) return null
         val stackId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val seed = DemoContent.generateDemoStack(appContext, stackId)
@@ -116,14 +140,13 @@ class StackRepository(
         var nextCounter = config.startValue
         seed.sampleTagSeeds.forEachIndexed { idx, tagSeed ->
             val targetImage = images.getOrNull(tagSeed.imageIndex) ?: return@forEachIndexed
-            val seq = nextCounter
             tags.add(
                 TagItemEntity(
                     id = UUID.randomUUID().toString(),
                     imageId = targetImage.id,
                     stackId = stackId,
-                    label = SequenceFormatter.format(seq, config),
-                    sequenceNumber = seq,
+                    label = SequenceFormatter.format(nextCounter, config),
+                    sequenceNumber = nextCounter,
                     normalizedX = tagSeed.normalizedX,
                     normalizedY = tagSeed.normalizedY,
                     style = style,
@@ -135,10 +158,9 @@ class StackRepository(
             )
             nextCounter += config.stepValue
         }
-
         val stackEntity = ImageStackEntity(
             id = stackId,
-            name = customName?.takeIf { it.isNotBlank() } ?: seed.defaultName,
+            name = name?.takeIf { it.isNotBlank() } ?: seed.defaultName,
             createdAt = now,
             incrementConfig = config,
             currentDefaultStyle = style,
@@ -146,40 +168,129 @@ class StackRepository(
             retroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
             retroactiveSequencePreference = RetroactiveStylePreference.ASK_ALWAYS
         )
-
-        stackDao.insertStackWithImagesAndTags(
-            stack = stackEntity,
-            images = images,
-            tags = tags
-        )
-        stackId
+        stackDao.insertStackWithImagesAndTags(stack = stackEntity, images = images, tags = tags)
+        return stackId
     }
 
-    suspend fun appendGalleryImages(
-        stackId: String,
-        uris: List<Uri>,
-        onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
-    ): ImportResult {
+    override suspend fun appendSamplePhoto(stackId: String): StackImage? {
         val details = stackDao.getStackWithDetails(stackId)
-            ?: return ImportResult(imported = 0, failed = uris.size)
-        val currentMaxOrder = details.images.maxOfOrNull { it.displayOrder } ?: -1
-        val batch = fileStore.importImages(
-            stackId = stackId,
-            sourceUris = uris.map(Uri::toString),
-            maxDimension = AppSettings.DEFAULT_MAX_IMPORT_DIMENSION,
-            onProgress = onProgress
+        if (!DemoContent.isAvailable || details == null) return null
+        val nextOrder = (details.images.maxOfOrNull { it.displayOrder } ?: -1) + 1
+        val generated = DemoContent.generateSinglePhoto(appContext, stackId, nextOrder)
+        val chosen = StackImageEntity(
+            id = generated.id,
+            stackId = generated.stackId,
+            relativePath = fileStore.relativePathOf(generated.filePath),
+            displayOrder = generated.displayOrder,
+            intrinsicWidth = generated.intrinsicWidth,
+            intrinsicHeight = generated.intrinsicHeight,
+            title = generated.title
         )
-        if (batch.images.isNotEmpty()) {
-            insertOrDeleteFiles(batch) {
-                stackDao.insertImages(
-                    batch.images.mapIndexed { index, image ->
-                        image.toEntity(stackId, currentMaxOrder + 1 + index)
-                    }
-                )
-            }
-        }
-        return batch.result
+        stackDao.insertImages(listOf(chosen))
+        return chosen.toDomain(fileStore::resolve)
     }
+
+    override suspend fun deleteStack(stackId: String) {
+        stackDao.deleteStackById(stackId)
+        fileStore.deleteStackDirectory(stackId)
+    }
+
+    override suspend fun removeImage(
+        stackId: String,
+        imageId: String,
+        renumberSubsequent: Boolean
+    ): Boolean {
+        val removedPath = stackDao.removeImage(stackId, imageId, renumberSubsequent)
+        if (removedPath != null) fileStore.deleteFiles(listOf(removedPath))
+        return removedPath != null
+    }
+
+    override suspend fun placeTag(
+        stackId: String,
+        imageId: String,
+        normalizedX: Float,
+        normalizedY: Float
+    ): TagItem? = stackDao.placeTag(
+        stackId = stackId,
+        imageId = imageId,
+        normalizedX = normalizedX,
+        normalizedY = normalizedY,
+        now = System.currentTimeMillis()
+    )?.toDomain()
+
+    override suspend fun undoLastTag(stackId: String): TagItem? =
+        stackDao.undoLastTag(stackId)?.toDomain()
+
+    override suspend fun adjustCounterByStep(stackId: String, deltaSteps: Int) {
+        stackDao.adjustCounterByStep(stackId, deltaSteps)
+    }
+
+    override suspend fun setCounter(stackId: String, value: Int) {
+        stackDao.setCounter(stackId, value)
+    }
+
+    override suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) {
+        stackDao.clearAllTags(stackId, resetCounterToStart)
+    }
+
+    override suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
+        stackDao.deleteTag(stackId, tagId, renumberSubsequent)
+    }
+
+    override suspend fun updateTag(tag: TagItem) {
+        stackDao.updateTag(tag.toEntity())
+    }
+
+    override suspend fun applyStyleChanges(
+        stackId: String,
+        newStyle: TagStyle,
+        applyToAllExisting: Boolean,
+        newPreference: RetroactiveStylePreference?
+    ) {
+        stackDao.applyStyleChanges(stackId, newStyle, applyToAllExisting, newPreference)
+    }
+
+    override suspend fun applySequenceChanges(
+        stackId: String,
+        newConfig: IncrementConfig,
+        newCounterValue: Int,
+        selectedVariationsToUpdate: Set<SequenceFormatVariation>,
+        newPreference: RetroactiveStylePreference?
+    ): Int = stackDao.applySequenceChanges(
+        stackId = stackId,
+        newConfig = newConfig,
+        newCounterValue = newCounterValue,
+        selectedVariationsToUpdate = selectedVariationsToUpdate,
+        newPreference = newPreference
+    )
+
+    override suspend fun updateStackSettings(
+        stackId: String,
+        newName: String,
+        retroactiveStylePreference: RetroactiveStylePreference,
+        retroactiveSequencePreference: RetroactiveStylePreference
+    ) {
+        val stack = stackDao.getStack(stackId) ?: return
+        stackDao.updateStack(
+            stack.copy(
+                name = newName.ifBlank { stack.name },
+                retroactiveStylePreference = retroactiveStylePreference,
+                retroactiveSequencePreference = retroactiveSequencePreference
+            )
+        )
+    }
+
+    /** Imports with the import cap the user chose, read at import time. */
+    private suspend fun importBatch(
+        stackId: String,
+        sourceUris: List<String>,
+        onProgress: (current: Int, total: Int) -> Unit
+    ): ImportBatch = fileStore.importImages(
+        stackId = stackId,
+        sourceUris = sourceUris,
+        maxDimension = settingsRepository.settings.first().maxImportDimension,
+        onProgress = onProgress
+    )
 
     /** Runs [insert]; if it fails or is cancelled, deletes the files the import wrote. */
     private suspend fun insertOrDeleteFiles(batch: ImportBatch, insert: suspend () -> Unit) {
@@ -206,104 +317,7 @@ class StackRepository(
         title = "Photo ${displayOrder + 1}"
     )
 
-    suspend fun appendSamplePhoto(stackId: String): StackImage? = withContext(Dispatchers.IO) {
-        if (!DemoContent.isAvailable) return@withContext null
-        val details = stackDao.getStackWithDetails(stackId) ?: return@withContext null
-        val nextOrder = (details.images.maxOfOrNull { it.displayOrder } ?: -1) + 1
-        val generated = DemoContent.generateSinglePhoto(appContext, stackId, nextOrder)
-        val chosen = StackImageEntity(
-            id = generated.id,
-            stackId = generated.stackId,
-            relativePath = fileStore.relativePathOf(generated.filePath),
-            displayOrder = generated.displayOrder,
-            intrinsicWidth = generated.intrinsicWidth,
-            intrinsicHeight = generated.intrinsicHeight,
-            title = generated.title
-        )
-        stackDao.insertImages(listOf(chosen))
-        chosen.toDomain(fileStore::resolve)
-    }
-
-    suspend fun placeTag(
-        stackId: String,
-        imageId: String,
-        normalizedX: Float,
-        normalizedY: Float
-    ): TagItem? = stackDao.placeTag(
-        stackId = stackId,
-        imageId = imageId,
-        normalizedX = normalizedX,
-        normalizedY = normalizedY,
-        now = System.currentTimeMillis()
-    )?.toDomain()
-
-    suspend fun undoLastTag(stackId: String): TagItem? = stackDao.undoLastTag(stackId)?.toDomain()
-
-    suspend fun updateTag(tag: TagItem) {
-        stackDao.updateTag(tag.toEntity())
-    }
-
-    suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
-        stackDao.deleteTag(stackId, tagId, renumberSubsequent)
-    }
-
-    suspend fun applySequenceChanges(
-        stackId: String,
-        newConfig: IncrementConfig,
-        newCounterValue: Int,
-        selectedVariationsToUpdate: Set<SequenceFormatVariation>,
-        newPreference: RetroactiveStylePreference?
-    ): Int = stackDao.applySequenceChanges(
-        stackId = stackId,
-        newConfig = newConfig,
-        newCounterValue = newCounterValue,
-        selectedVariationsToUpdate = selectedVariationsToUpdate,
-        newPreference = newPreference
-    )
-
-    suspend fun adjustCounterByStep(stackId: String, deltaSteps: Int) {
-        stackDao.adjustCounterByStep(stackId, deltaSteps)
-    }
-
-    suspend fun setCounter(stackId: String, value: Int) {
-        stackDao.setCounter(stackId, value)
-    }
-
-    suspend fun applyStyleChanges(
-        stackId: String,
-        newStyle: TagStyle,
-        applyToAllExisting: Boolean,
-        newPreference: RetroactiveStylePreference?
-    ) {
-        stackDao.applyStyleChanges(stackId, newStyle, applyToAllExisting, newPreference)
-    }
-
-    suspend fun updateStackSettings(
-        stackId: String,
-        newName: String,
-        retroactiveStylePreference: RetroactiveStylePreference,
-        retroactiveSequencePreference: RetroactiveStylePreference
-    ) {
-        val details = stackDao.getStackWithDetails(stackId) ?: return
-        stackDao.updateStack(
-            details.stack.copy(
-                name = newName.ifBlank { details.stack.name },
-                retroactiveStylePreference = retroactiveStylePreference,
-                retroactiveSequencePreference = retroactiveSequencePreference
-            )
-        )
-    }
-
-    suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) {
-        stackDao.clearAllTags(stackId, resetCounterToStart)
-    }
-
-    suspend fun deleteStack(stackId: String) {
-        stackDao.deleteStackById(stackId)
-        fileStore.deleteStackDirectory(stackId)
-    }
-
-    companion object {
-        private const val SAMPLE_TAG_TIME_STEP_MS = 10L
+    private companion object {
+        const val SAMPLE_TAG_TIME_STEP_MS = 10L
     }
 }

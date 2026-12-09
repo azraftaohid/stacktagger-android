@@ -45,14 +45,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             StackTaggerTheme {
-                StackTaggerApp()
+                StackTaggerRoot()
             }
         }
     }
 }
 
 @Composable
-fun StackTaggerApp(viewModel: StackViewModel = viewModel()) {
+fun StackTaggerRoot(viewModel: StackViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current

@@ -6,23 +6,22 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlin.math.max
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import me.azraftaohid.stacktagger.data.StackRepository
-import me.azraftaohid.stacktagger.data.db.StackDatabase
-import me.azraftaohid.stacktagger.data.demo.DemoContent
-import me.azraftaohid.stacktagger.data.export.AndroidStackExporter
-import me.azraftaohid.stacktagger.data.export.TagBitmapRenderer
-import me.azraftaohid.stacktagger.data.files.ImageFileStore
-import me.azraftaohid.stacktagger.data.settings.DataStoreSettingsRepository
+import me.azraftaohid.stacktagger.StackTaggerApp
 import me.azraftaohid.stacktagger.domain.StackExporter
+import me.azraftaohid.stacktagger.domain.StackRepository
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.ExportResult
 import me.azraftaohid.stacktagger.domain.model.ImageStack
@@ -86,23 +85,18 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     private val _events = MutableSharedFlow<UiEvent>()
     val events = _events.asSharedFlow()
 
-    val demoAvailable: Boolean = DemoContent.isAvailable
+    val demoAvailable: Boolean
 
     val uiState: StateFlow<StackUiState>
 
     init {
-        val db = StackDatabase.getInstance(application)
-        val fileStore = ImageFileStore(application)
-        repository = StackRepository(db.stackDao(), fileStore, application)
-        exporter = AndroidStackExporter(
-            context = application,
-            settingsRepository = DataStoreSettingsRepository.create(application),
-            fileStore = fileStore,
-            renderer = TagBitmapRenderer(application, fileStore)
-        )
+        val container = (application as StackTaggerApp).container
+        repository = container.stackRepository
+        exporter = container.stackExporter
+        demoAvailable = container.demoAvailable
 
         uiState = combine(
-            repository.allStacks,
+            observeAllStacks(),
             internalState
         ) { stacks, internal ->
             val validStackId = internal.activeStackId?.takeIf { id -> stacks.any { it.id == id } }
@@ -136,6 +130,19 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
             initialValue = StackUiState()
         )
     }
+
+    /** Every stack, newest first: the Home list plus the open stack, until Phase 4 splits them. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeAllStacks(): Flow<List<ImageStack>> =
+        repository.observeStackSummaries().flatMapLatest { summaries ->
+            if (summaries.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(summaries.map { repository.observeStack(it.id) }) { stacks ->
+                    stacks.filterNotNull()
+                }
+            }
+        }
 
     fun openStack(stackId: String) {
         val stack = uiState.value.stacks.find { it.id == stackId }
@@ -193,9 +200,9 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 startValue = max(0, startValue),
                 stepValue = 1
             )
-            val created = repository.createStackFromGallery(
+            val created = repository.createStack(
                 name = cleanName,
-                uris = uris,
+                sourceUris = uris.map(Uri::toString),
                 incrementConfig = config,
                 defaultStyle = TagStyle(),
                 onProgress = { current, total ->
@@ -237,7 +244,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         if (!demoAvailable) return
         viewModelScope.launch {
             val count = uiState.value.stacks.size + 1
-            val stackId = repository.loadDemoStack(customName = "Demo Stack #$count")
+            val stackId = repository.loadDemoStack(name = "Demo Stack #$count")
                 ?: return@launch
             if (openImmediately) {
                 internalState.update {
@@ -276,9 +283,9 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
-            val result = repository.appendGalleryImages(
+            val result = repository.appendImages(
                 stackId = stack.id,
-                uris = uris,
+                sourceUris = uris.map(Uri::toString),
                 onProgress = { current, total ->
                     internalState.update { state ->
                         state.copy(
