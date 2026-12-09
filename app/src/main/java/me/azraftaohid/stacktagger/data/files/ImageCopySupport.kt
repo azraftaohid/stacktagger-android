@@ -67,12 +67,12 @@ internal fun uprightMatrix(orientation: Int, width: Int, height: Int, maxDimensi
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> preScale(1f, -1f)
 
             ExifInterface.ORIENTATION_TRANSPOSE -> {
-                postRotate(ROTATE_90)
+                postRotate(ROTATE_270)
                 preScale(-1f, 1f)
             }
 
             ExifInterface.ORIENTATION_TRANSVERSE -> {
-                postRotate(ROTATE_270)
+                postRotate(ROTATE_90)
                 preScale(-1f, 1f)
             }
         }
