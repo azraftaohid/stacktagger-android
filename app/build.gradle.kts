@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.secrets)
     alias(libs.plugins.google.services)
     alias(libs.plugins.spotless)
+    alias(libs.plugins.detekt)
 }
 
 android {
@@ -169,4 +170,10 @@ spotless {
         target("*.gradle.kts")
         ktlint(libs.versions.ktlint.get())
     }
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline = rootProject.file("config/detekt/baseline.xml")
 }

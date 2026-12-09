@@ -1,0 +1,25 @@
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+style:
+  MagicNumber:
+    excludes: ['**/ui/**', '**/data/demo/**', '**/test/**']
+  ForbiddenMethodCall:
+    active: true
+complexity:
+  LongMethod:
+    ignoreAnnotated: ['Composable']
+    threshold: 80
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+  LargeClass:
+    threshold: 400
+coroutines:
+  GlobalCoroutineUsage:
+    active: true
+exceptions:
+  PrintStackTrace:
+    active: true
+potential-bugs:
+  ImplicitDefaultLocale:
+    active: true
