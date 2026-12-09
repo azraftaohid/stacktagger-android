@@ -1,0 +1,122 @@
+# AGENTS.md — StackTagger
+
+## 1. App & reference docs
+- StackTagger is a single-module (`:app`), offline-only Android app: Kotlin 2.2.10, Jetpack Compose + Material 3, Room 2.7.0, Coil 2.7.0, coroutines/Flow. AGP 9.1.1, Gradle 9.3.1, JDK 21, `compileSdk 36.1`.
+- Core invariant: each stack has **one** auto-incrementing counter shared by every photo in it. Switching photos never resets or forks the counter. The database, not UI state, is the authority on its value.
+- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (active phased refactor; work only on the current unchecked item), `docs/AUDIT_REPORT.md` (findings that justify the rules).
+
+## 2. Build & verify
+Verified 2026-12-09 on Linux aarch64, JDK 21. Package names below are pre-Phase-2 (`com.example`).
+
+**`./gradlew` does not exist yet.** `gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar` are not committed (MIGRATION Phase 1.1). Until then, run the same tasks with a local Gradle 9.3.1 (`gradle <task>`), `JAVA_HOME` = JDK 21, and `ANDROID_HOME` set. Do not create the wrapper outside that checklist item.
+
+Pass today (use as your verify step until Phase 1 is complete):
+```bash
+gradle compileDebugUnitTestKotlin                                 # compiles main + unit-test sources
+gradle lintDebug                                                  # informational: no lint{} block yet, never fails on warnings
+gradle testDebugUnitTest --tests 'com.example.ExampleUnitTest'   # pure-JVM tests only
+```
+
+Fail today for known reasons. Not regressions; do not "fix" them outside their MIGRATION item:
+- `assembleDebug`: `validateSigningDebug` needs the gitignored `debug.keystore` (Phase 1.2).
+- `assembleRelease`: `packageRelease` needs `my-upload-key.jks` (Phase 1.2).
+- `testDebugUnitTest` (full): Robolectric 4.16.1 has no Linux aarch64 native runtime; 3 of 5 tests fail there (Phase 1.3).
+
+Pending Phase 1. These tasks do not exist yet; never treat them as required until Phase 1 updates this section:
+- `spotlessCheck` / `spotlessApply` (Spotless 8.12.0 + ktlint 1.8.0). There is no `ktlintCheck` task and there will not be one; ktlint runs only through Spotless.
+- `detekt` (1.23.8). Run `detekt`, never `detektMain`/`detektDebug` (AGP 9 creates no variant tasks).
+- Lint as a gate (`abortOnError`, `warningsAsErrors`, no `lint-baseline.xml`).
+- Target single gate, mandatory before every commit once Phase 1 is complete:
+  ```bash
+  ./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleRelease
+  ```
+
+Rules:
+- Before finishing any task, run the narrowest passing command above that covers your change, plus `compileDebugUnitTestKotlin`.
+- Every behavior change ships with a test in the runner `TARGET_BLUEPRINT.md` §4.7 assigns (JVM for `domain`, JVM + fakes for ViewModels, Robolectric for `data`).
+- Never weaken a gate to get green: no new `@Suppress`, lint `disable`, detekt baseline entry, or `@Ignore` without approval.
+
+## 3. Target architecture & boundaries
+Root package: `me.azraftaohid.stacktagger` (`<pkg>`), sources under `app/src/main/java/`.
+
+```text
+<pkg>/StackTaggerApp.kt, AppContainer.kt, MainActivity.kt   # wiring only
+<pkg>/domain/model/   domain/logic/   StackRepository, StackExporter, SettingsRepository (interfaces)
+<pkg>/data/db/  data/files/ImageFileStore  data/export/{AndroidStackExporter,TagBitmapRenderer}
+<pkg>/data/settings/DataStoreSettingsRepository  data/RoomStackRepository
+<pkg>/data/demo/DemoContent.kt   # ONLY in app/src/debug/java and app/src/release/java
+<pkg>/ui/navigation/  ui/home/  ui/workspace/  ui/settings/  ui/theme/
+```
+
+Import rules (enforced by `ArchitectureBoundaryTest`; keep both in sync):
+| Package | MAY import | MUST NOT import |
+|---|---|---|
+| `<pkg>.domain.**` | `kotlin.*`, `kotlinx.coroutines.flow.*`, `java.util.*`, `<pkg>.domain.*` | everything else, incl. `android.*`, `androidx.*`, `java.io.*`, `<pkg>.data.*`, `<pkg>.ui.*` |
+| `<pkg>.data.**` (incl. `src/debug`, `src/release`) | `<pkg>.domain.*`, `<pkg>.data.*`, `<pkg>.BuildConfig`, `<pkg>.R`, `android.*`, `androidx.room.*`, `androidx.sqlite.*`, `androidx.datastore.*`, `androidx.exifinterface.*`, `androidx.core.*`, `kotlinx.coroutines.*`, `java.*` | `<pkg>.ui.*`, `androidx.compose.*`, `androidx.lifecycle.*`, `androidx.navigation.*`, `coil.*` |
+| `<pkg>.ui.**` | `<pkg>.domain.*`, `<pkg>.ui.*`, `<pkg>.R`, `androidx.compose.*`, `androidx.activity.*`, `androidx.lifecycle.*`, `androidx.navigation.*`, `coil.*`, `android.net.Uri`, `android.content.{Context,Intent,ActivityNotFoundException}`, `kotlinx.coroutines.*`, `java.io.File`, `java.util.*` | `<pkg>.data.*`, `androidx.room.*`, `androidx.datastore.*`, `android.graphics.BitmapFactory`, `android.provider.MediaStore` |
+| Root `<pkg>.*` files | anything | business logic (no SQL, bitmap work or formatting rules) |
+
+Structure:
+- Manual constructor injection through one `AppContainer` built by `StackTaggerApp`. No Hilt, Koin or Dagger.
+- Interfaces exist only for `StackRepository`, `StackExporter`, `SettingsRepository`. Do not add interfaces, use-case classes, `Clock` or `DispatcherProvider` abstractions.
+- Pure rules live in stateless objects in `domain/logic` (`SequenceFormatter`, `TagMetricsCalculator`, `TagRenumbering`, `CsvReportFormatter`).
+- Navigation Compose 2.8.9 with string routes only: `home`, `workspace/{stackId}`, `settings`. No type-safe routes (no serialization plugin).
+- One ViewModel per destination: `StacksHomeViewModel`, `WorkspaceViewModel`, `SettingsViewModel`. No app-wide ViewModel.
+- Kotlin language features newer than 2.0 are forbidden (guard conditions in `when`, multi-dollar interpolation, non-local `break`/`continue`); Detekt 1.23.8 cannot parse them.
+
+State:
+- ViewModels MUST NOT extend `AndroidViewModel` or hold a `Context`. Build them with `viewModelFactory { initializer { … createSavedStateHandle() … } }`.
+- Room is the single source of truth. ViewModels expose `StateFlow` via `stateIn(WhileSubscribed(5000))`; UI collects with `collectAsStateWithLifecycle()`.
+- `SavedStateHandle` MUST hold: the `stackId` route arg, `selectedImageId` (Workspace), and the new-stack draft `name`/`prefix`/`startValue` (Home). They must survive Photo Picker + process death.
+- Dialog/sheet drafts and canvas `zoomScale`/`panOffset` use `rememberSaveable`.
+- One-off events: `Channel<UiEvent>(Channel.BUFFERED).receiveAsFlow()`, collected in `repeatOnLifecycle(STARTED)`. Never `MutableSharedFlow()` with zero buffer.
+- Home observes `StackSummary` aggregate rows; Workspace observes only `observeStack(stackId)`. Never compute per-image tag counts inside thumbnail composables.
+
+Counter & persistence:
+- Placement, counter adjust/set, undo, clear and image removal are each ONE DAO `@Transaction` that reads the current counter from the database. ViewModels MUST NOT pass absolute counter values computed from UI state.
+- Order "last"/"subsequent" tags by per-stack `placementOrder` (`COALESCE(MAX)+1` in the placement transaction), never by `createdAt`.
+- Renumbering shifts later tags by the **deleted** tag's step, keeps custom labels (their `sequenceNumber` still shifts), never goes below `startValue`. Alphabetic strategies floor the counter at `1`.
+- Only `data/db` declares entities/DAOs. `exportSchema = true` with schemas committed in `app/schemas/` (Room Gradle plugin). Never `fallbackToDestructiveMigration`. Never `OnConflictStrategy.REPLACE`; use `@Upsert` or `@Insert` + `@Update`.
+- After schema v1 ships, every version bump ships a `Migration` and a `MigrationTestHelper` test.
+
+Threading, storage & images:
+- Blocking I/O classes take `ioDispatcher: CoroutineDispatcher = Dispatchers.IO` as a constructor param. Room `suspend` DAO calls need no `withContext`.
+- Only `data/files/ImageFileStore` creates, reads or deletes files under `filesDir/stacks/`. The DB stores `relativePath` (`stacks/<stackId>/<file>.jpg`); only `ImageFileStore` resolves it. Never persist an absolute path.
+- Import cap: `AppSettings.maxImportDimension` (default 3072; options 2048/3072/4096; future imports only). Catch `OutOfMemoryError` explicitly in decode and rotate; count it as a failed photo, never store an unrotated copy.
+- Imports return `ImportResult(imported, failed)`. Never substitute demo images for failed imports. An all-failed append still shows an error.
+- Delete files written by a cancelled/failed import. Delete files only after the DB transaction commits.
+- Labels are measured once per tag; read zoom/pan in `Modifier.offset {}`/`graphicsLayer {}` lambdas; wrap tags in `key(tag.id)`.
+
+## 4. Security, privacy & product invariants
+- Offline only: no network libraries, Firebase, Gemini, `secrets` or `google-services` plugins. The manifest keeps `<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />`.
+- `minSdk 29`. No storage, media, camera or location permissions; use `PickMultipleVisualMedia(ImageOnly)` only. No `Build.VERSION.SDK_INT < 29` branches.
+- `android:allowBackup="false"`; `data_extraction_rules.xml` excludes every `<cloud-backup>` domain. `<device-transfer>` stays default.
+- Only `MainActivity` is exported. `FileProvider` stays `exported="false"` and declares only `<cache-path name="exports" path="exports/" />`.
+- Sharing: keep `Intent.createChooser` + `FLAG_GRANT_READ_URI_PERMISSION`. Do NOT add manual `ClipData` or chooser grant flags.
+- Demo content is debug-only: `DemoContent` exists in `src/debug` (real) and `src/release` (`isAvailable = false`, generators throw). `src/main` contains no demo scene code. No automatic seeding in any build. Demo actions ("Load Sample Stack", "Sample Photo") are composed only when `demoAvailable` is true (from `AppContainer`).
+- EXIF: internal copies always keep source EXIF (`androidx.exifinterface`, `Orientation = 1`). Exports carry EXIF only when `AppSettings.keepPhotoMetadata` is true (default false), read at export time.
+- CSV (`CsvReportFormatter`): `Locale.ROOT` numbers, quote fields containing `,` `"` `\r` `\n`, prefix cells starting with `= + - @ \t \r` with `'`, UTF-8 BOM. `SequenceFormatter` uses `Locale.ROOT` (ASCII digits always). Never call `String.format` without a `Locale`.
+- MediaStore save succeeds only if `openOutputStream` is non-null AND `compress` returns true; otherwise delete the pending row.
+- Errors: no `printStackTrace()`, never show `e.localizedMessage`. Log with `android.util.Log`; show fixed English messages. `ActivityNotFoundException` on share shows a snackbar.
+- Stack deletion requires a confirmation dialog naming the stack and its photo/tag counts. Removing the last image of a stack is disabled.
+- Release: `isMinifyEnabled = true`, `isShrinkResources = true`; `proguard-rules.pro` stays empty unless a release smoke test fails. Release signing applies only when `KEYSTORE_PATH` is set; no `debugConfig` signing config. No secrets, keystores or `.env` in git.
+- English only; no translation work.
+
+## 5. Legacy code rule
+- Everything under `com.example` (and, after the Phase 2 move, any file still on `ArchitectureBoundaryTest`'s legacy-exempt list) is transitional. `StackViewModel`, `StackDatabase.kt` DAO default methods, `StackRepository` demo code, `LocalImageStorage`, `StackExportEngine` and `StackDialogs.kt` are not examples to follow.
+- New files and every line you touch follow sections 3–4, even when the surrounding legacy file does not.
+- Touch only files in the active `docs/MIGRATION.md` item's scope. No drive-by refactors, renames, reformatting or dependency bumps in other files. Note out-of-scope problems in your summary instead.
+- A legacy-exempt list or baseline may only shrink. Never add a file or issue to it.
+- Keep the app compiling at every commit. Tick the MIGRATION checkbox in the same commit as the work.
+
+## 6. Hard boundaries (ask first)
+Stop and get explicit approval before you:
+- Change `minSdk`, `targetSdk`, `compileSdk`, `applicationId` or `namespace`.
+- Add any `<uses-permission>`, exported component, intent filter or FileProvider path.
+- Modify `signingConfigs`, a signing assignment, or anything under `gradle/wrapper/` / `gradlew*`.
+- Add or upgrade any dependency or plugin. Pre-approved only: datastore-preferences 1.1.7, exifinterface 1.4.2, room-testing 2.7.0, Room Gradle plugin 2.7.0, navigation-compose 2.8.9, Detekt 1.23.8, Spotless 8.12.0, ktlint 1.8.0, Robolectric 4.18.1.
+- Make a persistence-breaking change: schema version or entity change without a `Migration`, a column drop or rename, or a change to how photo files are stored.
+- Add a lint/detekt suppression, baseline entry or disabled rule, or skip a gate.
+- Delete user-facing features or change a product invariant in section 4.
+
+Approval for an item is given by the user, or by an unchecked `docs/MIGRATION.md` item that names the exact change. Approval in one task does not carry to the next.
