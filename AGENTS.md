@@ -6,33 +6,31 @@
 - Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (active phased refactor; work only on the current unchecked item), `docs/AUDIT_REPORT.md` (findings that justify the rules).
 
 ## 2. Build & verify
-Verified 2026-12-09 on Linux aarch64, JDK 21. Package names below are pre-Phase-2 (`com.example`).
-
-**`./gradlew` does not exist yet.** `gradlew`, `gradlew.bat` and `gradle/wrapper/gradle-wrapper.jar` are not committed (MIGRATION Phase 1.1). Until then, run the same tasks with a local Gradle 9.3.1 (`gradle <task>`), `JAVA_HOME` = JDK 21, and `ANDROID_HOME` set. Do not create the wrapper outside that checklist item.
-
-Pass today (use as your verify step until Phase 1 is complete):
+Verified 2026-12-09, JDK 21. Single gate, mandatory before every commit:
 ```bash
-gradle compileDebugUnitTestKotlin                                 # compiles main + unit-test sources
-gradle lintDebug                                                  # informational: no lint{} block yet, never fails on warnings
-gradle testDebugUnitTest --tests 'com.example.ExampleUnitTest'   # pure-JVM tests only
+./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleRelease
 ```
 
-Fail today for known reasons. Not regressions; do not "fix" them outside their MIGRATION item:
-- `assembleDebug`: `validateSigningDebug` needs the gitignored `debug.keystore` (Phase 1.2).
-- `assembleRelease`: `packageRelease` needs `my-upload-key.jks` (Phase 1.2).
-- `testDebugUnitTest` (full): Robolectric 4.16.1 has no Linux aarch64 native runtime; 3 of 5 tests fail there (Phase 1.3).
+Fast-loop commands:
+```bash
+./gradlew spotlessApply
+./gradlew compileDebugUnitTestKotlin
+./gradlew testDebugUnitTest --tests '<fully.qualified.Class>'
+./gradlew assembleDebug
+```
 
-Pending Phase 1. These tasks do not exist yet; never treat them as required until Phase 1 updates this section:
-- `spotlessCheck` / `spotlessApply` (Spotless 8.12.0 + ktlint 1.8.0). There is no `ktlintCheck` task and there will not be one; ktlint runs only through Spotless.
-- `detekt` (1.23.8). Run `detekt`, never `detektMain`/`detektDebug` (AGP 9 creates no variant tasks).
-- Lint as a gate (`abortOnError`, `warningsAsErrors`, no `lint-baseline.xml`).
-- Target single gate, mandatory before every commit once Phase 1 is complete:
-  ```bash
-  ./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleRelease
-  ```
+Notes:
+- Run `detekt`, never `detektMain`/`detektDebug` (AGP 9 creates no variant tasks).
+- ktlint runs only through Spotless; there is no `ktlintCheck` task.
+- Release builds are unsigned unless `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` are set.
+- Ignore the KSP `AWT-EventQueue` stack trace during compilation; it is harmless noise.
+
+Gate debt (may only shrink):
+- Lint disabled IDs: `UnusedResources`, `RedundantLabel`, `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 2.6); `ExifInterface` (→ 3.5); `UseKtx` (→ 7.3).
+- Detekt transitional baseline: `config/detekt/baseline.xml` (deleted in 7.2).
 
 Rules:
-- Before finishing any task, run the narrowest passing command above that covers your change, plus `compileDebugUnitTestKotlin`.
+- Before every commit, run the full gate above; while iterating, use the fast-loop commands.
 - Every behavior change ships with a test in the runner `TARGET_BLUEPRINT.md` §4.7 assigns (JVM for `domain`, JVM + fakes for ViewModels, Robolectric for `data`).
 - Never weaken a gate to get green: no new `@Suppress`, lint `disable`, detekt baseline entry, or `@Ignore` without approval.
 

@@ -26,7 +26,7 @@
 - [x] **1.5 Locale bug fix (audit §3.4).** Pass `Locale.ROOT` to all 5 locale-less `String.format` calls: `SequenceFormatter`, the CSV writer, and the zoom label in `ZoomableTaggingCanvas`. Add JVM tests: padded labels use ASCII digits under a default locale with Arabic-Indic digits (`ar-u-nu-arab`); CSV coordinates use `.` under `Locale.GERMANY`. *Exit:* `./gradlew testDebugUnitTest`; `./gradlew lintDebug` report shows 0 `DefaultLocale`.
 - [x] **1.6 Lint gate (§4.2).** Add the §4.2 `lint {}` block exactly. Add a separate, commented gate-debt line `disable += setOf(...)` with **only** these IDs, each tagged with the item that removes it: `UnusedResources`, `RedundantLabel`, `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 2.6), `ExifInterface` (→ 3.5), `UseKtx` (→ 7.3). No `lint-baseline.xml`. If lint reports any other ID, stop and ask. *Exit:* `./gradlew lintDebug`.
 - [x] **1.7 Detekt (§4.3).** Add `detekt = "1.23.8"` and the plugin, `config/detekt/detekt.yml` with `buildUponDefaultConfig = true` and the §4.3 overrides, then generate `config/detekt/baseline.xml` with `./gradlew detektBaseline`. Confirm the baseline contains no `ImplicitDefaultLocale` entry. *Exit:* `./gradlew detekt`.
-- [ ] **1.8 Promote gates.** Rewrite `AGENTS.md` §2: replace the "pass today / fail today / pending" lists with the `./gradlew` single gate, and record the gate-debt list. *Exit:* the phase gate below.
+- [x] **1.8 Promote gates.** Rewrite `AGENTS.md` §2: replace the "pass today / fail today / pending" lists with the `./gradlew` single gate, and record the gate-debt list. *Exit:* the phase gate below.
 
 **Exit Gate**
 ```bash
