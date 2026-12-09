@@ -11,11 +11,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example"
+    namespace = "me.azraftaohid.stacktagger"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
 
     defaultConfig {
-        applicationId = "com.aistudio.stacktagger.xqmvrk"
+        applicationId = "me.azraftaohid.stacktagger"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
