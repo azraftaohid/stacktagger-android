@@ -3,12 +3,11 @@ package me.azraftaohid.stacktagger.data.settings
 import android.content.Context
 import android.util.Log
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -16,7 +15,12 @@ import kotlinx.coroutines.flow.map
 import me.azraftaohid.stacktagger.domain.SettingsRepository
 import me.azraftaohid.stacktagger.domain.model.AppSettings
 
-/** All [AppSettings] in one Preferences DataStore file. Create one instance per process. */
+/** The one DataStore per process for the settings file (the delegate caches it). */
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    "app_settings"
+)
+
+/** All [AppSettings] in one Preferences DataStore file. */
 class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>) :
     SettingsRepository {
 
@@ -43,19 +47,12 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
 
     companion object {
         private const val TAG = "SettingsRepository"
-        private const val FILE_NAME = "app_settings"
         private val KEEP_PHOTO_METADATA = booleanPreferencesKey("keep_photo_metadata")
         private val MAX_IMPORT_DIMENSION = intPreferencesKey("max_import_dimension")
 
-        /** Builds the app's settings store; call once, from `AppContainer`. */
-        fun create(context: Context): DataStoreSettingsRepository {
-            val appContext = context.applicationContext
-            return DataStoreSettingsRepository(
-                PreferenceDataStoreFactory.create {
-                    appContext.preferencesDataStoreFile(FILE_NAME)
-                }
-            )
-        }
+        /** Builds a repository on the process-wide settings DataStore. */
+        fun create(context: Context): DataStoreSettingsRepository =
+            DataStoreSettingsRepository(context.applicationContext.settingsDataStore)
 
         private fun Preferences.toAppSettings() = AppSettings(
             keepPhotoMetadata = this[KEEP_PHOTO_METADATA] ?: false,

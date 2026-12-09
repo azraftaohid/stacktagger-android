@@ -4,28 +4,12 @@
   <CurrentIssues>
     <ID>ComplexCondition:ZoomableTaggingCanvas.kt$viewportWidth &lt;= 0f || viewportHeight &lt;= 0f || imageWidth &lt;= 0f || imageHeight &lt;= 0f</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable fun StackTaggerApp(viewModel: StackViewModel = viewModel())</ID>
-    <ID>CyclomaticComplexMethod:StackExportEngine.kt$StackExportEngine$suspend fun shareAnnotatedImages( context: Context, stack: ImageStack, targetImageId: String? = null ): ExportResult</ID>
     <ID>CyclomaticComplexMethod:TagBadgeComposable.kt$@Composable fun TagBadgeVisual( label: String, style: TagStyle, metrics: TagRenderMetrics, isBeingDragged: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:ZoomableTaggingCanvas.kt$@Composable fun ZoomableTaggingCanvas( activeImage: StackImage, tags: List&lt;TagItem&gt;, onPlaceTagAtNormalized: (Float, Float) -&gt; Unit, onTagClicked: (TagItem) -&gt; Unit, onTagMoved: (String, Float, Float) -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LargeClass:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
     <ID>LongMethod:ExampleRobolectricTest.kt$ExampleRobolectricTest$@Test fun `selective sequence format variation update modifies only checked variations`()</ID>
-    <ID>LongMethod:StackExportEngine.kt$StackExportEngine$private fun drawTagOnCanvas( canvas: Canvas, tag: TagItem, imageWidthPx: Float, imageHeightPx: Float, typeface: Typeface )</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.08f</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.22f</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.95f</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0xFF</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$110</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$16</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$2.4f</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$24</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$255</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$8</ID>
-    <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$94</ID>
     <ID>MagicNumber:StackViewModel.kt$StackViewModel$5000</ID>
     <ID>MatchingDeclarationName:TagBadgeComposable.kt$MeasuredTagDimensions</ID>
-    <ID>ReturnCount:StackExportEngine.kt$StackExportEngine$fun renderAnnotatedBitmap(image: StackImage, tags: List&lt;TagItem&gt;, typeface: Typeface): Bitmap?</ID>
-    <ID>SwallowedException:StackExportEngine.kt$StackExportEngine$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:StackExportEngine.kt$StackExportEngine$e: Exception</ID>
     <ID>TooManyFunctions:StackRepository.kt$StackRepository</ID>
     <ID>TooManyFunctions:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
     <ID>UnusedParameter:StackDialogs.kt$activeImageTitle: String</ID>

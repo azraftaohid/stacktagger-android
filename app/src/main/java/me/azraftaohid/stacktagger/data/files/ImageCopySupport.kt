@@ -1,16 +1,32 @@
 package me.azraftaohid.stacktagger.data.files
 
+import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.net.Uri
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
 import kotlin.math.max
 
+private const val TAG = "ImageFileStore"
 private const val JPEG_QUALITY = 92
 private const val ROTATE_90 = 90f
 private const val ROTATE_180 = 180f
 private const val ROTATE_270 = 270f
+
+internal fun ContentResolver.openSource(source: Uri): InputStream =
+    openInputStream(source) ?: throw IOException("No input stream for the picked photo")
+
+internal fun ContentResolver.readExifOrNull(source: Uri): ExifInterface? = try {
+    openSource(source).use { ExifInterface(it) }
+} catch (e: IOException) {
+    Log.w(TAG, "Could not read photo metadata", e)
+    null
+}
 
 /** Deletes each of [relativePaths] under [root]; blocking, so call it on an I/O thread. */
 internal fun deleteRelative(root: File, relativePaths: List<String>) {

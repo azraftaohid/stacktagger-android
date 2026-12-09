@@ -15,13 +15,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import me.azraftaohid.stacktagger.data.ExportResult
-import me.azraftaohid.stacktagger.data.StackExportEngine
 import me.azraftaohid.stacktagger.data.StackRepository
 import me.azraftaohid.stacktagger.data.db.StackDatabase
 import me.azraftaohid.stacktagger.data.demo.DemoContent
+import me.azraftaohid.stacktagger.data.export.AndroidStackExporter
+import me.azraftaohid.stacktagger.data.export.TagBitmapRenderer
 import me.azraftaohid.stacktagger.data.files.ImageFileStore
+import me.azraftaohid.stacktagger.data.settings.DataStoreSettingsRepository
+import me.azraftaohid.stacktagger.domain.StackExporter
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
+import me.azraftaohid.stacktagger.domain.model.ExportResult
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
@@ -77,6 +80,7 @@ sealed class UiEvent {
 
 class StackViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: StackRepository
+    private val exporter: StackExporter
 
     private val internalState = MutableStateFlow(InternalViewState())
     private val _events = MutableSharedFlow<UiEvent>()
@@ -88,7 +92,14 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         val db = StackDatabase.getInstance(application)
-        repository = StackRepository(db.stackDao(), ImageFileStore(application), application)
+        val fileStore = ImageFileStore(application)
+        repository = StackRepository(db.stackDao(), fileStore, application)
+        exporter = AndroidStackExporter(
+            context = application,
+            settingsRepository = DataStoreSettingsRepository.create(application),
+            fileStore = fileStore,
+            renderer = TagBitmapRenderer(application, fileStore)
+        )
 
         uiState = combine(
             repository.allStacks,
@@ -688,11 +699,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             internalState.update { it.copy(isBusyExporting = true) }
-            val result = StackExportEngine.saveImagesToGallery(
-                context = getApplication(),
-                stack = stack,
-                targetImageId = targetImageId
-            )
+            val result = exporter.saveToGallery(stack = stack, targetImageId = targetImageId)
             internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
             when (result) {
                 is ExportResult.SavedToGallery -> {
@@ -701,7 +708,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                is ExportResult.Error -> _events.emit(UiEvent.ShowSnackbar(result.message))
+                is ExportResult.Failure -> _events.emit(UiEvent.ShowSnackbar(result.message))
 
                 else -> {}
             }
@@ -715,18 +722,14 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             internalState.update { it.copy(isBusyExporting = true) }
-            val result = StackExportEngine.shareAnnotatedImages(
-                context = getApplication(),
-                stack = stack,
-                targetImageId = targetImageId
-            )
+            val result = exporter.shareImages(stack = stack, targetImageId = targetImageId)
             internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
             when (result) {
                 is ExportResult.ReadyToShare -> {
-                    _events.emit(UiEvent.LaunchShareIntent(result.intent))
+                    _events.emit(UiEvent.LaunchShareIntent(chooserIntentOf(result)))
                 }
 
-                is ExportResult.Error -> _events.emit(UiEvent.ShowSnackbar(result.message))
+                is ExportResult.Failure -> _events.emit(UiEvent.ShowSnackbar(result.message))
 
                 else -> {}
             }
@@ -737,21 +740,34 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val stack = uiState.value.activeStack ?: return
         viewModelScope.launch {
             internalState.update { it.copy(isBusyExporting = true) }
-            val result = StackExportEngine.exportStackCsv(
-                context = getApplication(),
-                stack = stack
-            )
+            val result = exporter.exportCsv(stack)
             internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
             when (result) {
                 is ExportResult.ReadyToShare -> {
-                    _events.emit(UiEvent.LaunchShareIntent(result.intent))
+                    _events.emit(UiEvent.LaunchShareIntent(chooserIntentOf(result)))
                 }
 
-                is ExportResult.Error -> _events.emit(UiEvent.ShowSnackbar(result.message))
+                is ExportResult.Failure -> _events.emit(UiEvent.ShowSnackbar(result.message))
 
                 else -> {}
             }
         }
+    }
+
+    /** Wraps exported content URIs in a chooser that grants read permission to the target. */
+    private fun chooserIntentOf(result: ExportResult.ReadyToShare): Intent {
+        val uris = ArrayList(result.contentUris.map(Uri::parse))
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+        } else {
+            Intent(
+                Intent.ACTION_SEND_MULTIPLE
+            ).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+        send.type = result.mimeType
+        send.putExtra(Intent.EXTRA_SUBJECT, result.subject)
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return Intent.createChooser(send, result.chooserTitle)
     }
 
     private data class InternalViewState(

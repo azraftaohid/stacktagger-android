@@ -95,6 +95,30 @@ class ImageFileStore internal constructor(
         File(filesDir, "$STACKS_DIR/$stackId").deleteRecursively()
     }
 
+    /**
+     * Decodes a stored photo ([localPath], as resolved by the mapper) as a mutable bitmap with its
+     * long edge at most [maxEdge]; null if it cannot be decoded. Blocking: call on an I/O thread.
+     */
+    fun decodeMutable(localPath: String, maxEdge: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(localPath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeAtMost(bounds.outWidth, bounds.outHeight, maxEdge)
+            inMutable = true
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeFile(localPath, options)
+    }
+
+    /**
+     * Copies the stored photo's EXIF ([localPath]) onto an exported JPEG [target] of
+     * [width] x [height]. Blocking: call on an I/O thread.
+     */
+    fun copyMetadata(localPath: String, target: File, width: Int, height: Int) {
+        writeInternalCopyExif(ExifInterface(localPath), target, width, height)
+    }
+
     private fun importOne(
         stackId: String,
         stackDir: File,
@@ -105,7 +129,7 @@ class ImageFileStore internal constructor(
         val dest = File(stackDir, "img_$id.jpg")
         var stored: ImportedImage? = null
         try {
-            val sourceExif = readExif(source)
+            val sourceExif = appContext.contentResolver.readExifOrNull(source)
             val upright = decodeUpright(source, sourceExif, maxDimension)
             val width = upright?.width ?: 0
             val height = upright?.height ?: 0
@@ -149,24 +173,13 @@ class ImageFileStore internal constructor(
     /** Decodes with the largest power-of-two sample size that keeps the long edge >= [target]. */
     private fun decodeAtLeast(source: Uri, target: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openSource(source).use { decodeStream(it, bounds) }
+        appContext.contentResolver.openSource(source).use { decodeStream(it, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSizeAtLeast(max(bounds.outWidth, bounds.outHeight), target)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return openSource(source).use { decodeStream(it, options) }
-    }
-
-    private fun openSource(source: Uri): InputStream =
-        appContext.contentResolver.openInputStream(source)
-            ?: throw IOException("No input stream for the picked photo")
-
-    private fun readExif(source: Uri): ExifInterface? = try {
-        openSource(source).use { ExifInterface(it) }
-    } catch (e: IOException) {
-        Log.w(TAG, "Could not read photo metadata", e)
-        null
+        return appContext.contentResolver.openSource(source).use { decodeStream(it, options) }
     }
 
     companion object {
