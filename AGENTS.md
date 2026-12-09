@@ -6,20 +6,27 @@
 - Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (active phased refactor; its "Executor protocol" section is binding; work only on the phase or items you were assigned), `docs/AUDIT_REPORT.md` (findings that justify the rules).
 
 ## 2. Build & verify
-Verified 2026-12-09, JDK 21. Single gate, mandatory before every commit:
+Verified 2026-12-09, JDK 21. Two gates.
+
+Commit gate, mandatory before every commit (`--continue` allowed, so one run reports every failing check):
 ```bash
-./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleRelease
+./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleDebug
 ```
 
-Fast-loop commands:
+Full gate (= the phase Exit Gate in `docs/MIGRATION.md`; adds R8 and lint-vital through `assembleRelease`):
 ```bash
-./gradlew spotlessApply
-./gradlew compileDebugUnitTestKotlin
+./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleDebug assembleRelease
+```
+Run the full gate instead of the commit gate when a commit touches build scripts, `gradle.properties`, the version catalog, dependencies, the manifest, `proguard-rules.pro`, Room entities/DAOs/database, reflection, or resources; and at the end of every phase.
+
+Fast loop while iterating (no separate compile step before the commit gate; it compiles anyway):
+```bash
+./gradlew spotlessApply compileDebugUnitTestKotlin
 ./gradlew testDebugUnitTest --tests '<fully.qualified.Class>'
-./gradlew assembleDebug
 ```
 
 Notes:
+- JDK: `~/.bashrc` exports `JAVA_HOME=~/.jdks/jbr-21.0.11` and `ANDROID_HOME=~/Android/Sdk` before its interactive guard, and `org.gradle.java.home` in `~/.gradle/gradle.properties` pins the daemon to that JDK, so every invocation reuses one daemon. If `./gradlew` reports `JAVA_HOME is not set`, export both variables in that shell.
 - Run `detekt`, never `detektMain`/`detektDebug` (AGP 9 creates no variant tasks).
 - ktlint runs only through Spotless; there is no `ktlintCheck` task.
 - Release builds are unsigned unless `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` are set.
@@ -30,7 +37,7 @@ Gate debt (may only shrink):
 - Detekt transitional baseline: `config/detekt/baseline.xml` (deleted in 7.2).
 
 Rules:
-- Before every commit, run the full gate above; while iterating, use the fast-loop commands.
+- Before every commit, run the commit gate (or the full gate when the commit touches a file class listed above); while iterating, use the fast-loop commands.
 - Every behavior change ships with a test in the runner `TARGET_BLUEPRINT.md` §4.7 assigns (JVM for `domain`, JVM + fakes for ViewModels, Robolectric for `data`).
 - Never weaken a gate to get green: no new `@Suppress`, lint `disable`, detekt baseline entry, or `@Ignore` without approval.
 
