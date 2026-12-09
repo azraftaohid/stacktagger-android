@@ -26,7 +26,7 @@ Notes:
 - Ignore the KSP `AWT-EventQueue` stack trace during compilation; it is harmless noise.
 
 Gate debt (may only shrink):
-- Lint disabled IDs: `UnusedResources`, `RedundantLabel` (→ 2.6); `ExifInterface` (→ 3.5); `UseKtx` (→ 7.3); `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 7.5, owner-supplied icon; `app/build.gradle.kts` still tags them `// 2.6` until item 2.6 corrects it).
+- Lint disabled IDs: `ExifInterface` (→ 3.5); `UseKtx` (→ 7.3); `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 7.5, owner-supplied icon).
 - Detekt transitional baseline: `config/detekt/baseline.xml` (deleted in 7.2).
 
 Rules:

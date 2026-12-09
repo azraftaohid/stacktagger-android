@@ -73,11 +73,3 @@ fun StackTaggerTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compo
         content = content
     )
 }
-
-@Composable
-fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
-) {
-    StackTaggerTheme(darkTheme = darkTheme, content = content)
-}

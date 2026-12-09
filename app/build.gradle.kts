@@ -73,11 +73,9 @@ android {
         // Gate debt (docs/MIGRATION.md): each ID is removed in the step named next to it.
         // This list may only shrink.
         disable += setOf(
-            "UnusedResources", // 2.6
-            "RedundantLabel", // 2.6
-            "IconLauncherShape", // 2.6
-            "MonochromeLauncherIcon", // 2.6
-            "IconLocation", // 2.6
+            "IconLauncherShape", // 7.5
+            "MonochromeLauncherIcon", // 7.5
+            "IconLocation", // 7.5
             "ExifInterface", // 3.5
             "UseKtx" // 7.3
         )
