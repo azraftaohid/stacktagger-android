@@ -10,7 +10,14 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
@@ -208,6 +215,33 @@ class ImageFileStoreTest {
     }
 
     @Test
+    fun `cancelling the caller while the finished import resumes deletes its files`() {
+        val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val caller = HandDrainedDispatcher()
+        val ioStore = ImageFileStore(context, io)
+        val uris = listOf(sourceJpeg("a.jpg"), sourceJpeg("b.jpg"))
+        try {
+            val job = CoroutineScope(caller).async {
+                ioStore.importImages(STACK, uris, MAX)
+            }
+            // Start the caller: it switches to `io` and suspends.
+            caller.runNext()
+            // The import block has finished on `io` and queued the caller's resume task.
+            val resume = caller.awaitTask()
+            assertTrue(storedFiles().isNotEmpty())
+
+            job.cancel()
+            resume.run()
+            caller.runUntil { job.isCompleted }
+
+            assertTrue(job.isCancelled)
+            assertTrue(storedFiles().isEmpty())
+        } finally {
+            io.close()
+        }
+    }
+
+    @Test
     fun `deleteStackDirectory removes every file of the stack`() = runBlocking {
         store.importImages(STACK, listOf(sourceJpeg("a.jpg")), MAX)
         assertFalse(storedFiles().isEmpty())
@@ -223,5 +257,27 @@ class ImageFileStoreTest {
     private companion object {
         const val STACK = "stack-1"
         const val MAX = 3072
+    }
+}
+
+/** A dispatcher whose tasks run only when the test runs them, on the test thread. */
+private class HandDrainedDispatcher : CoroutineDispatcher() {
+    private val queue = LinkedBlockingQueue<Runnable>()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        queue.add(block)
+    }
+
+    fun awaitTask(): Runnable =
+        checkNotNull(queue.poll(TASK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "No task queued" }
+
+    fun runNext() = awaitTask().run()
+
+    fun runUntil(done: () -> Boolean) {
+        while (!done()) runNext()
+    }
+
+    private companion object {
+        const val TASK_TIMEOUT_SECONDS = 10L
     }
 }

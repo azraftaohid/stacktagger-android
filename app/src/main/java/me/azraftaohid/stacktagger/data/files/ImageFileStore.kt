@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.azraftaohid.stacktagger.domain.model.ImportResult
@@ -59,30 +60,37 @@ class ImageFileStore internal constructor(
      * Copies each picked photo (content URI strings) into `stacks/<stackId>/`, upright, with its
      * long edge capped at [maxDimension] and its EXIF kept (`Orientation = 1`). Photos that
      * cannot be read, decoded or rotated (including out of memory) count as failed. If the
-     * import is cancelled, every file it wrote is deleted.
+     * import fails or is cancelled before the batch reaches the caller, including while the
+     * caller resumes after the copy finished, every file it wrote is deleted.
      */
     suspend fun importImages(
         stackId: String,
         sourceUris: List<String>,
         maxDimension: Int,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
-    ): ImportBatch = withContext(ioDispatcher) {
-        val stackDir = File(filesDir, "$STACKS_DIR/$stackId").apply { mkdirs() }
+    ): ImportBatch {
+        // Outside withContext: cancellation can also strike when withContext returns.
         val imported = mutableListOf<ImportedImage>()
-        var completed = false
+        var handedOver = false
         try {
-            sourceUris.forEachIndexed { index, uri ->
+            withContext(ioDispatcher) {
+                val stackDir = File(filesDir, "$STACKS_DIR/$stackId").apply { mkdirs() }
+                sourceUris.forEachIndexed { index, uri ->
+                    ensureActive()
+                    onProgress(index + 1, sourceUris.size)
+                    importOne(stackId, stackDir, Uri.parse(uri), maxDimension)?.let(imported::add)
+                }
                 ensureActive()
-                onProgress(index + 1, sourceUris.size)
-                importOne(stackId, stackDir, Uri.parse(uri), maxDimension)?.let(imported::add)
             }
-            ensureActive()
-            completed = true
+            handedOver = true
         } finally {
-            // Not suspending: this also runs when the import is cancelled.
-            if (!completed) deleteRelative(filesDir, imported.map { it.relativePath })
+            if (!handedOver) {
+                withContext(NonCancellable + ioDispatcher) {
+                    deleteRelative(filesDir, imported.map { it.relativePath })
+                }
+            }
         }
-        ImportBatch(images = imported, failed = sourceUris.size - imported.size)
+        return ImportBatch(images = imported, failed = sourceUris.size - imported.size)
     }
 
     /** Deletes the given stored files; call only after the database change has committed. */
