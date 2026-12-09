@@ -61,14 +61,12 @@ class ExampleRobolectricTest {
             )
         )
 
-        fun tag(id: String, img: String, label: String, seq: Int, custom: Boolean) =
-            TagItemEntity(id, img, "s1", label, seq, 0.2f, 0.3f, style, config, custom, 100L, 0L)
+        val t1 = dao.placeTag("s1", "img1", 0.2f, 0.3f, now = 101L)!!
+        dao.placeTag("s1", "img2", 0.4f, 0.5f, now = 102L)!!
+        val t3 = dao.placeTag("s1", "img2", 0.6f, 0.7f, now = 103L)!!
+        dao.updateTag(t3.copy(label = "FRAGILE-VIP", isCustomLabel = true))
 
-        dao.placeTagAndIncrement(tag("t1", "img1", "bag-01", 1, false), nextCounterValue = 2)
-        dao.placeTagAndIncrement(tag("t2", "img2", "bag-02", 2, false), nextCounterValue = 3)
-        dao.placeTagAndIncrement(tag("t3", "img2", "FRAGILE-VIP", 3, true), nextCounterValue = 4)
-
-        dao.deleteTagWithOptionalRenumber("s1", "t1", renumberSubsequent = true)
+        dao.deleteTag("s1", t1.id, renumberSubsequent = true)
 
         val updated = dao.getStackWithDetails("s1")!!.toDomain { it }
         assertEquals(3, updated.currentCounterValue)

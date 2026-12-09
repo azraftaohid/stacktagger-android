@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import java.util.UUID
+import kotlin.math.max
 import kotlinx.coroutines.flow.Flow
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.logic.TagRenumbering
@@ -69,11 +71,22 @@ interface StackDao {
     @Query("DELETE FROM tag_items WHERE id = :tagId")
     suspend fun deleteTagById(tagId: String)
 
-    @Query("SELECT * FROM tag_items WHERE stackId = :stackId ORDER BY createdAt DESC LIMIT 1")
+    @Query("SELECT * FROM image_stacks WHERE id = :stackId LIMIT 1")
+    suspend fun getStack(stackId: String): ImageStackEntity?
+
+    @Query("UPDATE image_stacks SET currentCounterValue = :value WHERE id = :stackId")
+    suspend fun writeCounter(stackId: String, value: Int)
+
+    @Query(
+        "SELECT * FROM tag_items WHERE stackId = :stackId ORDER BY placementOrder DESC LIMIT 1"
+    )
     suspend fun getLastPlacedTagInStack(stackId: String): TagItemEntity?
 
-    @Query("SELECT * FROM tag_items WHERE stackId = :stackId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM tag_items WHERE stackId = :stackId ORDER BY placementOrder ASC")
     suspend fun getTagsForStackOrdered(stackId: String): List<TagItemEntity>
+
+    @Query("DELETE FROM tag_items WHERE stackId = :stackId")
+    suspend fun deleteTagsInStack(stackId: String)
 
     @Transaction
     suspend fun insertStackWithImagesAndTags(
@@ -95,45 +108,109 @@ interface StackDao {
     )
     suspend fun nextPlacementOrder(stackId: String): Long
 
+    /**
+     * Places one tag labelled from the stored counter and advances the counter by one step,
+     * all in one transaction. Returns null when the stack does not exist.
+     */
     @Transaction
-    suspend fun placeTagAndIncrement(tag: TagItemEntity, nextCounterValue: Int) {
-        insertTag(tag.copy(placementOrder = nextPlacementOrder(tag.stackId)))
-        val details = getStackWithDetails(tag.stackId) ?: return
-        updateStack(details.stack.copy(currentCounterValue = nextCounterValue))
+    suspend fun placeTag(
+        stackId: String,
+        imageId: String,
+        normalizedX: Float,
+        normalizedY: Float,
+        now: Long
+    ): TagItemEntity? {
+        val stack = getStack(stackId) ?: return null
+        val config = stack.incrementConfig
+        val sequence = SequenceFormatter.clampCounter(stack.currentCounterValue, config.strategy)
+        val tag = TagItemEntity(
+            id = UUID.randomUUID().toString(),
+            imageId = imageId,
+            stackId = stackId,
+            label = SequenceFormatter.format(sequence, config),
+            sequenceNumber = sequence,
+            normalizedX = normalizedX.coerceIn(0f, 1f),
+            normalizedY = normalizedY.coerceIn(0f, 1f),
+            style = stack.currentDefaultStyle,
+            incrementConfigSnapshot = config,
+            isCustomLabel = false,
+            createdAt = now,
+            placementOrder = nextPlacementOrder(stackId)
+        )
+        insertTag(tag)
+        writeCounter(stackId, sequence + max(1, config.stepValue))
+        return tag
     }
 
+    /** Moves the stored counter by [deltaSteps] steps, never below the strategy floor. */
     @Transaction
-    suspend fun undoLastTagInStack(stackId: String): TagItemEntity? {
-        val lastTag = getLastPlacedTagInStack(stackId) ?: return null
-        deleteTagById(lastTag.id)
-        val details = getStackWithDetails(stackId)
-        if (details != null) {
-            updateStack(details.stack.copy(currentCounterValue = lastTag.sequenceNumber))
+    suspend fun adjustCounterByStep(stackId: String, deltaSteps: Int) {
+        val stack = getStack(stackId) ?: return
+        val config = stack.incrementConfig
+        val target = stack.currentCounterValue + deltaSteps * max(1, config.stepValue)
+        writeCounter(stackId, SequenceFormatter.clampCounter(target, config.strategy))
+    }
+
+    /** Sets the counter to a user-entered [value], clamped to the strategy floor. */
+    @Transaction
+    suspend fun setCounter(stackId: String, value: Int) {
+        val stack = getStack(stackId) ?: return
+        writeCounter(
+            stackId,
+            SequenceFormatter.clampCounter(value, stack.incrementConfig.strategy)
+        )
+    }
+
+    /** Removes the most recently placed tag (by placementOrder) and rewinds the counter to it. */
+    @Transaction
+    suspend fun undoLastTag(stackId: String): TagItemEntity? {
+        val lastTag = getLastPlacedTagInStack(stackId)
+        val stack = getStack(stackId)
+        if (lastTag != null && stack != null) {
+            deleteTagById(lastTag.id)
+            writeCounter(
+                stackId,
+                SequenceFormatter.clampCounter(
+                    lastTag.sequenceNumber,
+                    stack.incrementConfig.strategy
+                )
+            )
         }
         return lastTag
     }
 
+    /** Deletes every tag of the stack in one statement, optionally resetting the counter. */
     @Transaction
-    suspend fun deleteTagWithOptionalRenumber(
-        stackId: String,
-        tagId: String,
-        renumberSubsequent: Boolean
-    ) {
+    suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) {
+        val stack = getStack(stackId) ?: return
+        deleteTagsInStack(stackId)
+        if (resetCounterToStart) {
+            val config = stack.incrementConfig
+            writeCounter(
+                stackId,
+                SequenceFormatter.clampCounter(config.startValue, config.strategy)
+            )
+        }
+    }
+
+    /** Deletes one tag; with [renumberSubsequent], later tags and the counter shift down. */
+    @Transaction
+    suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
         val allTags = getTagsForStackOrdered(stackId)
-        if (allTags.none { it.id == tagId }) return
+        val stack = getStack(stackId)
+        if (stack == null || allTags.none { it.id == tagId }) return
         deleteTagById(tagId)
-        val details = if (renumberSubsequent) getStackWithDetails(stackId) else null
-        if (details != null) {
+        if (renumberSubsequent) {
             val result = TagRenumbering.renumberAfterRemoval(
                 orderedTags = allTags.map { it.toDomain() },
                 removedTagIds = setOf(tagId),
-                currentCounterValue = details.stack.currentCounterValue,
-                stackConfig = details.stack.incrementConfig
+                currentCounterValue = stack.currentCounterValue,
+                stackConfig = stack.incrementConfig
             )
             if (result.updatedTags.isNotEmpty()) {
                 updateTags(result.updatedTags.map { it.toEntity() })
             }
-            updateStack(details.stack.copy(currentCounterValue = result.newCounterValue))
+            writeCounter(stackId, result.newCounterValue)
         }
     }
 
@@ -167,7 +244,10 @@ interface StackDao {
         val details = getStackWithDetails(stackId) ?: return 0
         val updatedStack = details.stack.copy(
             incrementConfig = newConfig,
-            currentCounterValue = newCounterValue,
+            currentCounterValue = SequenceFormatter.clampCounter(
+                newCounterValue,
+                newConfig.strategy
+            ),
             retroactiveSequencePreference =
                 newPreference ?: details.stack.retroactiveSequencePreference
         )

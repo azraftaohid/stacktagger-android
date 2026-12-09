@@ -192,23 +192,27 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         chosen.toDomain { LocalImageStorage.resolve(appContext, it) }
     }
 
-    suspend fun placeTagAndIncrement(tag: TagItem, nextCounterValue: Int) {
-        stackDao.placeTagAndIncrement(tag.toEntity(), nextCounterValue)
-    }
+    suspend fun placeTag(
+        stackId: String,
+        imageId: String,
+        normalizedX: Float,
+        normalizedY: Float
+    ): TagItem? = stackDao.placeTag(
+        stackId = stackId,
+        imageId = imageId,
+        normalizedX = normalizedX,
+        normalizedY = normalizedY,
+        now = System.currentTimeMillis()
+    )?.toDomain()
 
-    suspend fun undoLastTagInStack(stackId: String): TagItemEntity? =
-        stackDao.undoLastTagInStack(stackId)
+    suspend fun undoLastTag(stackId: String): TagItem? = stackDao.undoLastTag(stackId)?.toDomain()
 
     suspend fun updateTag(tag: TagItem) {
         stackDao.updateTag(tag.toEntity())
     }
 
-    suspend fun deleteTagWithOptionalRenumber(
-        stackId: String,
-        tagId: String,
-        renumberSubsequent: Boolean
-    ) {
-        stackDao.deleteTagWithOptionalRenumber(stackId, tagId, renumberSubsequent)
+    suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
+        stackDao.deleteTag(stackId, tagId, renumberSubsequent)
     }
 
     suspend fun applySequenceChanges(
@@ -225,9 +229,12 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         newPreference = newPreference
     )
 
-    suspend fun updateCounterValue(stackId: String, newCounterValue: Int) {
-        val details = stackDao.getStackWithDetails(stackId) ?: return
-        stackDao.updateStack(details.stack.copy(currentCounterValue = newCounterValue))
+    suspend fun adjustCounterByStep(stackId: String, deltaSteps: Int) {
+        stackDao.adjustCounterByStep(stackId, deltaSteps)
+    }
+
+    suspend fun setCounter(stackId: String, value: Int) {
+        stackDao.setCounter(stackId, value)
     }
 
     suspend fun applyStyleChanges(
@@ -255,14 +262,8 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         )
     }
 
-    suspend fun clearAllTagsInStack(stackId: String, resetCounterToStart: Boolean) {
-        val details = stackDao.getStackWithDetails(stackId) ?: return
-        details.tags.forEach { stackDao.deleteTagById(it.id) }
-        if (resetCounterToStart) {
-            stackDao.updateStack(
-                details.stack.copy(currentCounterValue = details.stack.incrementConfig.startValue)
-            )
-        }
+    suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) {
+        stackDao.clearAllTags(stackId, resetCounterToStart)
     }
 
     suspend fun deleteStack(stackId: String) = withContext(Dispatchers.IO) {

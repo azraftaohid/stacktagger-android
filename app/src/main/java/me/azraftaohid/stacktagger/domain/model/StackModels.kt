@@ -112,7 +112,7 @@ data class ImageStack(
         get() = SequenceFormatter.format(currentCounterValue, incrementConfig)
 
     fun tagsForImage(imageId: String): List<TagItem> =
-        tags.filter { it.imageId == imageId }.sortedBy { it.createdAt }
+        tags.filter { it.imageId == imageId }.sortedBy { it.placementOrder }
 
     fun distinctSequenceVariations(): List<Pair<SequenceFormatVariation, Int>> =
         tags.filter { !it.isCustomLabel }

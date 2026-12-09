@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -297,28 +296,13 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val stack = state.activeStack ?: return
         val image = state.activeImage ?: return
 
-        val clampedX = normalizedX.coerceIn(0f, 1f)
-        val clampedY = normalizedY.coerceIn(0f, 1f)
-        val seqValue = stack.currentCounterValue
-        val formattedLabel = SequenceFormatter.format(seqValue, stack.incrementConfig)
-        val nextCounter = seqValue + max(1, stack.incrementConfig.stepValue)
-
-        val newTag = TagItem(
-            id = UUID.randomUUID().toString(),
-            imageId = image.id,
-            stackId = stack.id,
-            label = formattedLabel,
-            sequenceNumber = seqValue,
-            normalizedX = clampedX,
-            normalizedY = clampedY,
-            style = stack.currentDefaultStyle,
-            incrementConfigSnapshot = stack.incrementConfig,
-            isCustomLabel = false,
-            createdAt = System.currentTimeMillis()
-        )
-
         viewModelScope.launch {
-            repository.placeTagAndIncrement(newTag, nextCounter)
+            repository.placeTag(
+                stackId = stack.id,
+                imageId = image.id,
+                normalizedX = normalizedX,
+                normalizedY = normalizedY
+            )
         }
     }
 
@@ -333,7 +317,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            val undone = repository.undoLastTagInStack(stack.id) ?: return@launch
+            val undone = repository.undoLastTag(stack.id) ?: return@launch
             val targetImg = stack.images.find { it.id == undone.imageId }
             val switchedImage = undone.imageId != state.selectedImageId
             if (switchedImage) {
@@ -386,7 +370,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val stack = uiState.value.activeStack ?: return
         val deletedLabel = stack.tags.find { it.id == tagId }?.label ?: "Tag"
         viewModelScope.launch {
-            repository.deleteTagWithOptionalRenumber(
+            repository.deleteTag(
                 stackId = stack.id,
                 tagId = tagId,
                 renumberSubsequent = renumberSubsequent
@@ -541,17 +525,15 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
     fun adjustCounterByStep(deltaSteps: Int) {
         val stack = uiState.value.activeStack ?: return
-        val step = max(1, stack.incrementConfig.stepValue)
-        val updated = max(0, stack.currentCounterValue + deltaSteps * step)
         viewModelScope.launch {
-            repository.updateCounterValue(stack.id, updated)
+            repository.adjustCounterByStep(stack.id, deltaSteps)
         }
     }
 
     fun setCounterValueDirectly(newValue: Int) {
         val stack = uiState.value.activeStack ?: return
         viewModelScope.launch {
-            repository.updateCounterValue(stack.id, max(0, newValue))
+            repository.setCounter(stack.id, newValue)
         }
     }
 
@@ -675,7 +657,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllTagsInActiveStack(resetCounterToStart: Boolean) {
         val stack = uiState.value.activeStack ?: return
         viewModelScope.launch {
-            repository.clearAllTagsInStack(stack.id, resetCounterToStart)
+            repository.clearAllTags(stack.id, resetCounterToStart)
             internalState.update { it.copy(isStackSettingsDialogOpen = false) }
             _events.emit(UiEvent.ShowSnackbar("Cleared all tags"))
         }

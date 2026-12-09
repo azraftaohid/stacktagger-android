@@ -60,22 +60,6 @@ class StackSchemaTest {
         title = "Photo $order"
     )
 
-    private fun tag(id: String, imageId: String, stackId: String, seq: Int, createdAt: Long) =
-        TagItemEntity(
-            id = id,
-            imageId = imageId,
-            stackId = stackId,
-            label = "bag-$seq",
-            sequenceNumber = seq,
-            normalizedX = 0.5f,
-            normalizedY = 0.5f,
-            style = style,
-            incrementConfigSnapshot = config,
-            isCustomLabel = false,
-            createdAt = createdAt,
-            placementOrder = 0L
-        )
-
     @Test
     fun `mapper resolves relative paths and database stores them unchanged`() = runBlocking {
         dao.insertStackWithImagesAndTags(stack("s", 1L), listOf(image("a", "s", 0)))
@@ -90,16 +74,16 @@ class StackSchemaTest {
         runBlocking {
             dao.insertStackWithImagesAndTags(stack("s", 1L), listOf(image("a", "s", 0)))
             dao.insertStackWithImagesAndTags(stack("t", 2L), listOf(image("b", "t", 0)))
-            dao.placeTagAndIncrement(tag("t1", "a", "s", 1, createdAt = 500L), 2)
-            dao.placeTagAndIncrement(tag("t2", "a", "s", 2, createdAt = 100L), 3)
-            dao.placeTagAndIncrement(tag("u1", "b", "t", 1, createdAt = 50L), 2)
+            val t1 = dao.placeTag("s", "a", 0.1f, 0.1f, now = 500L)!!.id
+            val t2 = dao.placeTag("s", "a", 0.2f, 0.2f, now = 100L)!!.id
+            dao.placeTag("t", "b", 0.3f, 0.3f, now = 50L)
 
             val s = dao.getStackWithDetails("s")!!
             assertEquals(
-                mapOf("t1" to 1L, "t2" to 2L),
+                mapOf(t1 to 1L, t2 to 2L),
                 s.tags.associate { it.id to it.placementOrder }
             )
-            assertEquals(listOf("t1", "t2"), s.toDomain { it }.tags.map { it.id })
+            assertEquals(listOf(t1, t2), s.toDomain { it }.tags.map { it.id })
             assertEquals(1L, dao.getStackWithDetails("t")!!.tags.single().placementOrder)
         }
 
@@ -108,8 +92,8 @@ class StackSchemaTest {
         val images = (5 downTo 0).map { image("i$it", "s", it) }
         dao.insertStackWithImagesAndTags(stack("s", 1L), images)
         dao.insertStackWithImagesAndTags(stack("e", 2L), emptyList())
-        dao.placeTagAndIncrement(tag("t1", "i0", "s", 1, 1L), 2)
-        dao.placeTagAndIncrement(tag("t2", "i3", "s", 2, 2L), 3)
+        dao.placeTag("s", "i0", 0.5f, 0.5f, now = 1L)
+        dao.placeTag("s", "i3", 0.5f, 0.5f, now = 2L)
 
         val rows = dao.observeStackSummaries().first()
         assertEquals(listOf("e", "s"), rows.map { it.id })
