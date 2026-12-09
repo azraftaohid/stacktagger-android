@@ -8,6 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import me.azraftaohid.stacktagger.data.db.ImageStackEntity
+import me.azraftaohid.stacktagger.data.db.StackDao
+import me.azraftaohid.stacktagger.data.db.StackImageEntity
+import me.azraftaohid.stacktagger.data.db.TagItemEntity
+import me.azraftaohid.stacktagger.data.db.toDomain
+import me.azraftaohid.stacktagger.data.db.toEntity
 import me.azraftaohid.stacktagger.data.demo.DemoContent
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.ImageStack
@@ -21,7 +27,7 @@ import me.azraftaohid.stacktagger.domain.model.TagStyle
 
 class StackRepository(private val stackDao: StackDao, private val appContext: Context) {
     val allStacks: Flow<List<ImageStack>> = stackDao.observeAllStacks().map { list ->
-        list.map { it.toDomainModel() }
+        list.map { details -> details.toDomain { LocalImageStorage.resolve(appContext, it) } }
     }
 
     /**
@@ -67,7 +73,7 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
 
         stackDao.insertStackWithImagesAndTags(
             stack = stackEntity,
-            images = importedImages.map { it.toEntity() }
+            images = importedImages
         )
         stackId
     }
@@ -92,10 +98,10 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
             shapeStyle = TagShapeStyle.PILL_BADGE
         )
         val images = seed.images.map { img ->
-            StackImage(
+            StackImageEntity(
                 id = img.id,
                 stackId = img.stackId,
-                imageUri = img.filePath,
+                relativePath = LocalImageStorage.relativePathOf(appContext, img.filePath),
                 displayOrder = img.displayOrder,
                 intrinsicWidth = img.intrinsicWidth,
                 intrinsicHeight = img.intrinsicHeight,
@@ -119,7 +125,8 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
                     style = style,
                     incrementConfigSnapshot = config,
                     isCustomLabel = false,
-                    createdAt = now + idx * SAMPLE_TAG_TIME_STEP_MS
+                    createdAt = now + idx * SAMPLE_TAG_TIME_STEP_MS,
+                    placementOrder = idx + 1L
                 )
             )
             nextCounter += config.stepValue
@@ -138,7 +145,7 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
 
         stackDao.insertStackWithImagesAndTags(
             stack = stackEntity,
-            images = images.map { it.toEntity() },
+            images = images,
             tags = tags
         )
         stackId
@@ -162,7 +169,7 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
             )
         }
         if (added.isNotEmpty()) {
-            stackDao.insertImages(added.map { it.toEntity() })
+            stackDao.insertImages(added)
         }
         added.size
     }
@@ -172,17 +179,17 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         val details = stackDao.getStackWithDetails(stackId) ?: return@withContext null
         val nextOrder = (details.images.maxOfOrNull { it.displayOrder } ?: -1) + 1
         val generated = DemoContent.generateSinglePhoto(appContext, stackId, nextOrder)
-        val chosen = StackImage(
+        val chosen = StackImageEntity(
             id = generated.id,
             stackId = generated.stackId,
-            imageUri = generated.filePath,
+            relativePath = LocalImageStorage.relativePathOf(appContext, generated.filePath),
             displayOrder = generated.displayOrder,
             intrinsicWidth = generated.intrinsicWidth,
             intrinsicHeight = generated.intrinsicHeight,
             title = generated.title
         )
-        stackDao.insertImages(listOf(chosen.toEntity()))
-        chosen
+        stackDao.insertImages(listOf(chosen))
+        chosen.toDomain { LocalImageStorage.resolve(appContext, it) }
     }
 
     suspend fun placeTagAndIncrement(tag: TagItem, nextCounterValue: Int) {
@@ -267,13 +274,3 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         private const val SAMPLE_TAG_TIME_STEP_MS = 10L
     }
 }
-
-private fun StackImage.toEntity(): StackImageEntity = StackImageEntity(
-    id = id,
-    stackId = stackId,
-    imageUri = imageUri,
-    displayOrder = displayOrder,
-    intrinsicWidth = intrinsicWidth,
-    intrinsicHeight = intrinsicHeight,
-    title = title
-)

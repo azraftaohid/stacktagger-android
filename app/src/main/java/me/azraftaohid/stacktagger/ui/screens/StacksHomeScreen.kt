@@ -341,7 +341,7 @@ private fun StackSummaryCard(stack: ImageStack, onClick: () -> Unit, onDelete: (
                                 .background(Color(0xFF0E1116))
                         ) {
                             AsyncImage(
-                                model = File(img.imageUri),
+                                model = File(img.localPath),
                                 contentDescription = img.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()

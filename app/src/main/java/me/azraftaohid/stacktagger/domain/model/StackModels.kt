@@ -62,7 +62,8 @@ data class TagStyle(
 data class StackImage(
     val id: String,
     val stackId: String,
-    val imageUri: String,
+    /** Absolute path of the app-private copy, resolved by the data layer; never persisted. */
+    val localPath: String,
     val displayOrder: Int,
     val intrinsicWidth: Int,
     val intrinsicHeight: Int,
@@ -80,7 +81,10 @@ data class TagItem(
     val style: TagStyle,
     val incrementConfigSnapshot: IncrementConfig,
     val isCustomLabel: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    /** Display metadata only; never used for ordering. */
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Per-stack monotonic placement position; the only ordering key for tags. */
+    val placementOrder: Long = 0L
 ) {
     val formatVariation: SequenceFormatVariation
         get() = SequenceFormatVariation(

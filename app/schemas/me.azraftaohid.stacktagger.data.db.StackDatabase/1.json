@@ -1,0 +1,388 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "db0f66c08eb45887de77495fefc73417",
+    "entities": [
+      {
+        "tableName": "image_stacks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `currentCounterValue` INTEGER NOT NULL, `retroactiveStylePreference` TEXT NOT NULL, `retroactiveSequencePreference` TEXT NOT NULL, `inc_prefix` TEXT NOT NULL, `inc_suffix` TEXT NOT NULL, `inc_startValue` INTEGER NOT NULL, `inc_stepValue` INTEGER NOT NULL, `inc_strategy` TEXT NOT NULL, `style_sizeScale` REAL NOT NULL, `style_backgroundColorArgb` INTEGER NOT NULL, `style_backgroundAlpha` REAL NOT NULL, `style_textColorArgb` INTEGER NOT NULL, `style_borderColorArgb` INTEGER NOT NULL, `style_shapeStyle` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentCounterValue",
+            "columnName": "currentCounterValue",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retroactiveStylePreference",
+            "columnName": "retroactiveStylePreference",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retroactiveSequencePreference",
+            "columnName": "retroactiveSequencePreference",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfig.prefix",
+            "columnName": "inc_prefix",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfig.suffix",
+            "columnName": "inc_suffix",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfig.startValue",
+            "columnName": "inc_startValue",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfig.stepValue",
+            "columnName": "inc_stepValue",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfig.strategy",
+            "columnName": "inc_strategy",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentDefaultStyle.sizeScale",
+            "columnName": "style_sizeScale",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentDefaultStyle.backgroundColorArgb",
+            "columnName": "style_backgroundColorArgb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentDefaultStyle.backgroundAlpha",
+            "columnName": "style_backgroundAlpha",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentDefaultStyle.textColorArgb",
+            "columnName": "style_textColorArgb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentDefaultStyle.borderColorArgb",
+            "columnName": "style_borderColorArgb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentDefaultStyle.shapeStyle",
+            "columnName": "style_shapeStyle",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "stack_images",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `stackId` TEXT NOT NULL, `relativePath` TEXT NOT NULL, `displayOrder` INTEGER NOT NULL, `intrinsicWidth` INTEGER NOT NULL, `intrinsicHeight` INTEGER NOT NULL, `title` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`stackId`) REFERENCES `image_stacks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stackId",
+            "columnName": "stackId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relativePath",
+            "columnName": "relativePath",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayOrder",
+            "columnName": "displayOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "intrinsicWidth",
+            "columnName": "intrinsicWidth",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "intrinsicHeight",
+            "columnName": "intrinsicHeight",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_stack_images_stackId",
+            "unique": false,
+            "columnNames": [
+              "stackId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_stack_images_stackId` ON `${TABLE_NAME}` (`stackId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "image_stacks",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "stackId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "tag_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `imageId` TEXT NOT NULL, `stackId` TEXT NOT NULL, `label` TEXT NOT NULL, `sequenceNumber` INTEGER NOT NULL, `normalizedX` REAL NOT NULL, `normalizedY` REAL NOT NULL, `isCustomLabel` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `placementOrder` INTEGER NOT NULL, `tag_style_sizeScale` REAL NOT NULL, `tag_style_backgroundColorArgb` INTEGER NOT NULL, `tag_style_backgroundAlpha` REAL NOT NULL, `tag_style_textColorArgb` INTEGER NOT NULL, `tag_style_borderColorArgb` INTEGER NOT NULL, `tag_style_shapeStyle` TEXT NOT NULL, `snap_inc_prefix` TEXT NOT NULL, `snap_inc_suffix` TEXT NOT NULL, `snap_inc_startValue` INTEGER NOT NULL, `snap_inc_stepValue` INTEGER NOT NULL, `snap_inc_strategy` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`stackId`) REFERENCES `image_stacks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`imageId`) REFERENCES `stack_images`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "imageId",
+            "columnName": "imageId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stackId",
+            "columnName": "stackId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceNumber",
+            "columnName": "sequenceNumber",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedX",
+            "columnName": "normalizedX",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedY",
+            "columnName": "normalizedY",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isCustomLabel",
+            "columnName": "isCustomLabel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placementOrder",
+            "columnName": "placementOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "style.sizeScale",
+            "columnName": "tag_style_sizeScale",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "style.backgroundColorArgb",
+            "columnName": "tag_style_backgroundColorArgb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "style.backgroundAlpha",
+            "columnName": "tag_style_backgroundAlpha",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "style.textColorArgb",
+            "columnName": "tag_style_textColorArgb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "style.borderColorArgb",
+            "columnName": "tag_style_borderColorArgb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "style.shapeStyle",
+            "columnName": "tag_style_shapeStyle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfigSnapshot.prefix",
+            "columnName": "snap_inc_prefix",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfigSnapshot.suffix",
+            "columnName": "snap_inc_suffix",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfigSnapshot.startValue",
+            "columnName": "snap_inc_startValue",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfigSnapshot.stepValue",
+            "columnName": "snap_inc_stepValue",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "incrementConfigSnapshot.strategy",
+            "columnName": "snap_inc_strategy",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_tag_items_imageId",
+            "unique": false,
+            "columnNames": [
+              "imageId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tag_items_imageId` ON `${TABLE_NAME}` (`imageId`)"
+          },
+          {
+            "name": "index_tag_items_stackId_placementOrder",
+            "unique": true,
+            "columnNames": [
+              "stackId",
+              "placementOrder"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_tag_items_stackId_placementOrder` ON `${TABLE_NAME}` (`stackId`, `placementOrder`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "image_stacks",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "stackId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "stack_images",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "imageId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'db0f66c08eb45887de77495fefc73417')"
+    ]
+  }
+}

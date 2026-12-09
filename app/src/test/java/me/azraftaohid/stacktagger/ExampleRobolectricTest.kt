@@ -4,10 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
-import me.azraftaohid.stacktagger.data.ImageStackEntity
-import me.azraftaohid.stacktagger.data.StackDatabase
-import me.azraftaohid.stacktagger.data.StackImageEntity
-import me.azraftaohid.stacktagger.data.TagItemEntity
+import me.azraftaohid.stacktagger.data.db.ImageStackEntity
+import me.azraftaohid.stacktagger.data.db.StackDatabase
+import me.azraftaohid.stacktagger.data.db.StackImageEntity
+import me.azraftaohid.stacktagger.data.db.TagItemEntity
+import me.azraftaohid.stacktagger.data.db.toDomain
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
@@ -55,39 +56,21 @@ class ExampleRobolectricTest {
         )
         dao.insertImages(
             listOf(
-                StackImageEntity("img1", "s1", "/tmp/1.jpg", 0, 1000, 800, "Angle 1"),
-                StackImageEntity("img2", "s1", "/tmp/2.jpg", 1, 1000, 800, "Angle 2")
+                StackImageEntity("img1", "s1", "stacks/s/1.jpg", 0, 1000, 800, "Angle 1"),
+                StackImageEntity("img2", "s1", "stacks/s/2.jpg", 1, 1000, 800, "Angle 2")
             )
         )
 
-        dao.placeTagAndIncrement(
-            TagItemEntity("t1", "img1", "s1", "bag-01", 1, 0.2f, 0.3f, style, config, false, 101L),
-            nextCounterValue = 2
-        )
-        dao.placeTagAndIncrement(
-            TagItemEntity("t2", "img2", "s1", "bag-02", 2, 0.4f, 0.5f, style, config, false, 102L),
-            nextCounterValue = 3
-        )
-        dao.placeTagAndIncrement(
-            TagItemEntity(
-                "t3",
-                "img2",
-                "s1",
-                "FRAGILE-VIP",
-                3,
-                0.6f,
-                0.7f,
-                style,
-                config,
-                true,
-                103L
-            ),
-            nextCounterValue = 4
-        )
+        fun tag(id: String, img: String, label: String, seq: Int, custom: Boolean) =
+            TagItemEntity(id, img, "s1", label, seq, 0.2f, 0.3f, style, config, custom, 100L, 0L)
+
+        dao.placeTagAndIncrement(tag("t1", "img1", "bag-01", 1, false), nextCounterValue = 2)
+        dao.placeTagAndIncrement(tag("t2", "img2", "bag-02", 2, false), nextCounterValue = 3)
+        dao.placeTagAndIncrement(tag("t3", "img2", "FRAGILE-VIP", 3, true), nextCounterValue = 4)
 
         dao.deleteTagWithOptionalRenumber("s1", "t1", renumberSubsequent = true)
 
-        val updated = dao.getStackWithDetails("s1")!!.toDomainModel()
+        val updated = dao.getStackWithDetails("s1")!!.toDomain { it }
         assertEquals(3, updated.currentCounterValue)
         assertEquals(2, updated.tags.size)
         assertEquals("bag-01", updated.tags[0].label)
@@ -129,7 +112,7 @@ class ExampleRobolectricTest {
                 )
             )
             dao.insertImages(
-                listOf(StackImageEntity("img1", "s2", "/tmp/1.jpg", 0, 1000, 800, "Angle 1"))
+                listOf(StackImageEntity("img1", "s2", "stacks/s/1.jpg", 0, 1000, 800, "Angle 1"))
             )
 
             dao.insertTag(
@@ -144,7 +127,8 @@ class ExampleRobolectricTest {
                     style,
                     bagConfig,
                     false,
-                    101L
+                    101L,
+                    1L
                 )
             )
             dao.insertTag(
@@ -159,7 +143,8 @@ class ExampleRobolectricTest {
                     style,
                     boxConfig,
                     false,
-                    102L
+                    102L,
+                    2L
                 )
             )
 
@@ -184,7 +169,7 @@ class ExampleRobolectricTest {
             )
 
             assertEquals(1, updatedCount)
-            val domain = dao.getStackWithDetails("s2")!!.toDomainModel()
+            val domain = dao.getStackWithDetails("s2")!!.toDomain { it }
             assertEquals("item_001#x", domain.tags[0].label)
             assertEquals("box-B", domain.tags[1].label)
             assertEquals(

@@ -27,13 +27,11 @@
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$94</ID>
     <ID>MagicNumber:StackViewModel.kt$StackViewModel$5000</ID>
     <ID>MatchingDeclarationName:TagBadgeComposable.kt$MeasuredTagDimensions</ID>
-    <ID>ReturnCount:StackDatabase.kt$StackDao$@Transaction suspend fun applySequenceChanges( stackId: String, newConfig: IncrementConfig, newCounterValue: Int, selectedVariationsToUpdate: Set&lt;SequenceFormatVariation&gt;, newPreference: RetroactiveStylePreference? ): Int</ID>
     <ID>ReturnCount:StackExportEngine.kt$StackExportEngine$fun renderAnnotatedBitmap(image: StackImage, tags: List&lt;TagItem&gt;, typeface: Typeface): Bitmap?</ID>
     <ID>SwallowedException:LocalImageStorage.kt$LocalImageStorage$e: OutOfMemoryError</ID>
     <ID>SwallowedException:StackExportEngine.kt$StackExportEngine$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LocalImageStorage.kt$LocalImageStorage$e: Exception</ID>
     <ID>TooGenericExceptionCaught:StackExportEngine.kt$StackExportEngine$e: Exception</ID>
-    <ID>TooManyFunctions:StackDatabase.kt$StackDao</ID>
     <ID>TooManyFunctions:StackRepository.kt$StackRepository</ID>
     <ID>TooManyFunctions:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
     <ID>UnusedParameter:StackDialogs.kt$activeImageTitle: String</ID>

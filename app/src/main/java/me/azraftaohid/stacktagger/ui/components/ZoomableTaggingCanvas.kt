@@ -196,7 +196,7 @@ fun ZoomableTaggingCanvas(
     ) {
         // 1. Rendered Source Image with Zoom & Pan applied around TransformOrigin.Center
         AsyncImage(
-            model = File(activeImage.imageUri),
+            model = File(activeImage.localPath),
             contentDescription = activeImage.title,
             contentScale = ContentScale.Fit,
             modifier = Modifier

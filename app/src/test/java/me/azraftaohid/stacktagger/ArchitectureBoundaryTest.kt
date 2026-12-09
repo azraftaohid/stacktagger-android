@@ -2,7 +2,6 @@ package me.azraftaohid.stacktagger
 
 import java.io.File
 import org.junit.Assert.assertTrue
-import org.junit.Ignore
 import org.junit.Test
 
 class ArchitectureBoundaryTest {
@@ -108,7 +107,6 @@ class ArchitectureBoundaryTest {
         assertNoViolations("forbidden calls", violations)
     }
 
-    @Ignore("Enabled in MIGRATION 3.3")
     @Test
     fun `data db contains no OnConflictStrategy REPLACE or fallbackToDestructiveMigration`() {
         val violations = mutableListOf<String>()

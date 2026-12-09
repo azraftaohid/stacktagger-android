@@ -198,7 +198,7 @@ object StackExportEngine {
      * coordinates using the shared WYSIWYG TagMetricsCalculator and Pin Marker bottom-tip anchoring.
      */
     fun renderAnnotatedBitmap(image: StackImage, tags: List<TagItem>, typeface: Typeface): Bitmap? {
-        val file = File(image.imageUri)
+        val file = File(image.localPath)
         if (!file.exists()) return null
 
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }

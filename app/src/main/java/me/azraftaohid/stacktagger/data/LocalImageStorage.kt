@@ -12,10 +12,18 @@ import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.data.db.StackImageEntity
 
 object LocalImageStorage {
     private const val MAX_IMPORT_DIMENSION = 4096
+
+    /** Resolves a stored `stacks/<stackId>/<file>.jpg` path against `filesDir`. */
+    fun resolve(context: Context, relativePath: String): String =
+        File(context.filesDir, relativePath).absolutePath
+
+    /** Converts a file under `filesDir` into the relative path stored in the database. */
+    fun relativePathOf(context: Context, absolutePath: String): String =
+        File(absolutePath).relativeTo(context.filesDir).invariantSeparatorsPath
 
     /**
      * Copies a picked content Uri into internal filesDir/stacks/<stackId>/ with EXIF orientation
@@ -26,7 +34,7 @@ object LocalImageStorage {
         stackId: String,
         sourceUri: Uri,
         displayOrder: Int
-    ): StackImage? = withContext(Dispatchers.IO) {
+    ): StackImageEntity? = withContext(Dispatchers.IO) {
         try {
             val stackDir = File(context.filesDir, "stacks/$stackId").apply { mkdirs() }
             val imageId = UUID.randomUUID().toString()
@@ -74,10 +82,10 @@ object LocalImageStorage {
             }
             normalizedBitmap.recycle()
 
-            StackImage(
+            StackImageEntity(
                 id = imageId,
                 stackId = stackId,
-                imageUri = destFile.absolutePath,
+                relativePath = "stacks/$stackId/${destFile.name}",
                 displayOrder = displayOrder,
                 intrinsicWidth = width,
                 intrinsicHeight = height,

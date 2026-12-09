@@ -1,167 +1,17 @@
-package me.azraftaohid.stacktagger.data
+package me.azraftaohid.stacktagger.data.db
 
-import android.content.Context
 import androidx.room.Dao
-import androidx.room.Database
-import androidx.room.Embedded
-import androidx.room.Entity
-import androidx.room.ForeignKey
-import androidx.room.Index
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
-import androidx.room.PrimaryKey
 import androidx.room.Query
-import androidx.room.Relation
-import androidx.room.Room
-import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.logic.TagRenumbering
-import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
-import me.azraftaohid.stacktagger.domain.model.StackImage
-import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagStyle
-
-@Entity(tableName = "image_stacks")
-data class ImageStackEntity(
-    @PrimaryKey val id: String,
-    val name: String,
-    val createdAt: Long,
-    @Embedded(prefix = "inc_") val incrementConfig: IncrementConfig,
-    @Embedded(prefix = "style_") val currentDefaultStyle: TagStyle,
-    val currentCounterValue: Int,
-    val retroactiveStylePreference: RetroactiveStylePreference,
-    val retroactiveSequencePreference: RetroactiveStylePreference =
-        RetroactiveStylePreference.ASK_ALWAYS
-)
-
-@Entity(
-    tableName = "stack_images",
-    foreignKeys = [
-        ForeignKey(
-            entity = ImageStackEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["stackId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("stackId")]
-)
-data class StackImageEntity(
-    @PrimaryKey val id: String,
-    val stackId: String,
-    val imageUri: String,
-    val displayOrder: Int,
-    val intrinsicWidth: Int,
-    val intrinsicHeight: Int,
-    val title: String
-)
-
-@Entity(
-    tableName = "tag_items",
-    foreignKeys = [
-        ForeignKey(
-            entity = ImageStackEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["stackId"],
-            onDelete = ForeignKey.CASCADE
-        ),
-        ForeignKey(
-            entity = StackImageEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["imageId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("stackId"), Index("imageId")]
-)
-data class TagItemEntity(
-    @PrimaryKey val id: String,
-    val imageId: String,
-    val stackId: String,
-    val label: String,
-    val sequenceNumber: Int,
-    val normalizedX: Float,
-    val normalizedY: Float,
-    @Embedded(prefix = "tag_style_") val style: TagStyle,
-    @Embedded(prefix = "snap_inc_") val incrementConfigSnapshot: IncrementConfig,
-    val isCustomLabel: Boolean,
-    val createdAt: Long
-)
-
-data class StackWithDetails(
-    @Embedded val stack: ImageStackEntity,
-    @Relation(
-        parentColumn = "id",
-        entityColumn = "stackId"
-    )
-    val images: List<StackImageEntity>,
-    @Relation(
-        parentColumn = "id",
-        entityColumn = "stackId"
-    )
-    val tags: List<TagItemEntity>
-) {
-    fun toDomainModel(): ImageStack = ImageStack(
-        id = stack.id,
-        name = stack.name,
-        createdAt = stack.createdAt,
-        images = images.sortedBy { it.displayOrder }.map {
-            StackImage(
-                id = it.id,
-                stackId = it.stackId,
-                imageUri = it.imageUri,
-                displayOrder = it.displayOrder,
-                intrinsicWidth = it.intrinsicWidth,
-                intrinsicHeight = it.intrinsicHeight,
-                title = it.title
-            )
-        },
-        tags = tags.sortedWith(
-            compareBy<TagItemEntity> {
-                it.createdAt
-            }.thenBy { it.sequenceNumber }
-        ).map { it.toDomain() },
-        incrementConfig = stack.incrementConfig,
-        currentDefaultStyle = stack.currentDefaultStyle,
-        currentCounterValue = stack.currentCounterValue,
-        retroactiveStylePreference = stack.retroactiveStylePreference,
-        retroactiveSequencePreference = stack.retroactiveSequencePreference
-    )
-}
-
-fun TagItemEntity.toDomain(): TagItem = TagItem(
-    id = id,
-    imageId = imageId,
-    stackId = stackId,
-    label = label,
-    sequenceNumber = sequenceNumber,
-    normalizedX = normalizedX,
-    normalizedY = normalizedY,
-    style = style,
-    incrementConfigSnapshot = incrementConfigSnapshot,
-    isCustomLabel = isCustomLabel,
-    createdAt = createdAt
-)
-
-fun TagItem.toEntity(): TagItemEntity = TagItemEntity(
-    id = id,
-    imageId = imageId,
-    stackId = stackId,
-    label = label,
-    sequenceNumber = sequenceNumber,
-    normalizedX = normalizedX,
-    normalizedY = normalizedY,
-    style = style,
-    incrementConfigSnapshot = incrementConfigSnapshot,
-    isCustomLabel = isCustomLabel,
-    createdAt = createdAt
-)
 
 @Dao
 interface StackDao {
@@ -169,11 +19,30 @@ interface StackDao {
     @Query("SELECT * FROM image_stacks ORDER BY createdAt DESC")
     fun observeAllStacks(): Flow<List<StackWithDetails>>
 
+    @Query(
+        """
+        SELECT s.id, s.name, s.createdAt,
+            (SELECT COUNT(*) FROM stack_images i WHERE i.stackId = s.id) AS imageCount,
+            (SELECT COUNT(*) FROM tag_items t WHERE t.stackId = s.id) AS tagCount,
+            (SELECT GROUP_CONCAT(c.relativePath, '|') FROM (
+                SELECT relativePath FROM stack_images
+                WHERE stackId = s.id ORDER BY displayOrder LIMIT 4
+            ) c) AS coverPaths
+        FROM image_stacks s
+        ORDER BY s.createdAt DESC
+        """
+    )
+    fun observeStackSummaries(): Flow<List<StackSummaryRow>>
+
+    @Transaction
+    @Query("SELECT * FROM image_stacks WHERE id = :stackId LIMIT 1")
+    fun observeStack(stackId: String): Flow<StackWithDetails?>
+
     @Transaction
     @Query("SELECT * FROM image_stacks WHERE id = :stackId LIMIT 1")
     suspend fun getStackWithDetails(stackId: String): StackWithDetails?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertStack(stack: ImageStackEntity)
 
     @Update
@@ -182,13 +51,13 @@ interface StackDao {
     @Query("DELETE FROM image_stacks WHERE id = :stackId")
     suspend fun deleteStackById(stackId: String)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertImages(images: List<StackImageEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertTag(tag: TagItemEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     suspend fun insertTags(tags: List<TagItemEntity>)
 
     @Update
@@ -221,9 +90,14 @@ interface StackDao {
         }
     }
 
+    @Query(
+        "SELECT COALESCE(MAX(placementOrder), 0) + 1 FROM tag_items WHERE stackId = :stackId"
+    )
+    suspend fun nextPlacementOrder(stackId: String): Long
+
     @Transaction
     suspend fun placeTagAndIncrement(tag: TagItemEntity, nextCounterValue: Int) {
-        insertTag(tag)
+        insertTag(tag.copy(placementOrder = nextPlacementOrder(tag.stackId)))
         val details = getStackWithDetails(tag.stackId) ?: return
         updateStack(details.stack.copy(currentCounterValue = nextCounterValue))
     }
@@ -299,10 +173,6 @@ interface StackDao {
         )
         updateStack(updatedStack)
 
-        if (selectedVariationsToUpdate.isEmpty() || details.tags.isEmpty()) {
-            return 0
-        }
-
         val matchingTags = details.tags.filter { tag ->
             !tag.isCustomLabel && SequenceFormatVariation(
                 prefix = tag.incrementConfigSnapshot.prefix,
@@ -327,33 +197,5 @@ interface StackDao {
             updateTags(updatedTags)
         }
         return matchingTags.size
-    }
-}
-
-@Database(
-    entities = [
-        ImageStackEntity::class,
-        StackImageEntity::class,
-        TagItemEntity::class
-    ],
-    version = 2,
-    exportSchema = false
-)
-abstract class StackDatabase : RoomDatabase() {
-    abstract fun stackDao(): StackDao
-
-    companion object {
-        @Volatile
-        private var instance: StackDatabase? = null
-
-        fun getInstance(context: Context): StackDatabase = instance ?: synchronized(this) {
-            val created = Room.databaseBuilder(
-                context.applicationContext,
-                StackDatabase::class.java,
-                "stack_tagger_db"
-            ).fallbackToDestructiveMigration(dropAllTables = true).build()
-            instance = created
-            created
-        }
     }
 }

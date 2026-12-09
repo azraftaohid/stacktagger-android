@@ -388,7 +388,7 @@ private fun BottomImageFilmstrip(
                             .testTag("filmstrip_image_${index + 1}")
                     ) {
                         AsyncImage(
-                            model = File(img.imageUri),
+                            model = File(img.localPath),
                             contentDescription = img.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

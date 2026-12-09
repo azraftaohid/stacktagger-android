@@ -17,9 +17,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.azraftaohid.stacktagger.data.ExportResult
-import me.azraftaohid.stacktagger.data.StackDatabase
 import me.azraftaohid.stacktagger.data.StackExportEngine
 import me.azraftaohid.stacktagger.data.StackRepository
+import me.azraftaohid.stacktagger.data.db.StackDatabase
 import me.azraftaohid.stacktagger.data.demo.DemoContent
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.ImageStack
