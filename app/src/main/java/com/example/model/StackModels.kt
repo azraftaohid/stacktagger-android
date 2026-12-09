@@ -100,8 +100,10 @@ data class ImageStack(
     val incrementConfig: IncrementConfig,
     val currentDefaultStyle: TagStyle,
     val currentCounterValue: Int,
-    val retroactiveStylePreference: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
-    val retroactiveSequencePreference: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS
+    val retroactiveStylePreference: RetroactiveStylePreference =
+        RetroactiveStylePreference.ASK_ALWAYS,
+    val retroactiveSequencePreference: RetroactiveStylePreference =
+        RetroactiveStylePreference.ASK_ALWAYS
 ) {
     val nextFormattedLabel: String
         get() = SequenceFormatter.format(currentCounterValue, incrementConfig)
@@ -167,11 +169,7 @@ data class TagRenderMetrics(
 )
 
 object TagMetricsCalculator {
-    fun compute(
-        imageWidthPx: Float,
-        imageHeightPx: Float,
-        style: TagStyle
-    ): TagRenderMetrics {
+    fun compute(imageWidthPx: Float, imageHeightPx: Float, style: TagStyle): TagRenderMetrics {
         val minDim = max(160f, min(imageWidthPx, imageHeightPx))
         val clampedScale = style.sizeScale.coerceIn(0.6f, 2.0f)
         val fontSizePx = (minDim * 0.034f * clampedScale).coerceAtLeast(11f)

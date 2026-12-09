@@ -145,7 +145,10 @@ fun RetroactiveStyleConfirmationDialog(
 fun RetroactiveSequenceConfirmationDialog(
     pending: PendingSequenceChange,
     onConfirmFutureOnly: (neverShowAgain: Boolean) -> Unit,
-    onConfirmApplyToSelected: (selectedVariations: Set<SequenceFormatVariation>, neverShowAgain: Boolean) -> Unit,
+    onConfirmApplyToSelected: (
+        selectedVariations: Set<SequenceFormatVariation>,
+        neverShowAgain: Boolean
+    ) -> Unit,
     onDismiss: () -> Unit
 ) {
     var neverShowAgain by remember { mutableStateOf(false) }
@@ -284,9 +287,7 @@ fun RetroactiveSequenceConfirmationDialog(
 }
 
 @Composable
-fun PhotoImportProgressDialog(
-    progress: ImportProgressState
-) {
+fun PhotoImportProgressDialog(progress: ImportProgressState) {
     val fraction = if (progress.total > 0) {
         (progress.current.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f)
     } else {

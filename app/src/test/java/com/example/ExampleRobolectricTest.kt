@@ -69,7 +69,19 @@ class ExampleRobolectricTest {
             nextCounterValue = 3
         )
         dao.placeTagAndIncrement(
-            TagItemEntity("t3", "img2", "s1", "FRAGILE-VIP", 3, 0.6f, 0.7f, style, config, true, 103L),
+            TagItemEntity(
+                "t3",
+                "img2",
+                "s1",
+                "FRAGILE-VIP",
+                3,
+                0.6f,
+                0.7f,
+                style,
+                config,
+                true,
+                103L
+            ),
             nextCounterValue = 4
         )
 
@@ -85,53 +97,101 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `selective sequence format variation update modifies only checked variations`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.inMemoryDatabaseBuilder(context, StackDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val dao = db.stackDao()
+    fun `selective sequence format variation update modifies only checked variations`() =
+        runBlocking {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val db = Room.inMemoryDatabaseBuilder(context, StackDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+            val dao = db.stackDao()
 
-        val bagConfig = IncrementConfig(prefix = "bag-", suffix = "", strategy = IncrementStrategy.NUMERIC_PADDED_2)
-        val boxConfig = IncrementConfig(prefix = "box-", suffix = "", strategy = IncrementStrategy.ALPHABETIC_UPPER)
-        val style = TagStyle()
-
-        dao.insertStack(
-            ImageStackEntity(
-                id = "s2",
-                name = "Multi Variation Stack",
-                createdAt = 100L,
-                incrementConfig = boxConfig,
-                currentDefaultStyle = style,
-                currentCounterValue = 3,
-                retroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS
+            val bagConfig = IncrementConfig(
+                prefix = "bag-",
+                suffix = "",
+                strategy = IncrementStrategy.NUMERIC_PADDED_2
             )
-        )
-        dao.insertImages(
-            listOf(StackImageEntity("img1", "s2", "/tmp/1.jpg", 0, 1000, 800, "Angle 1"))
-        )
+            val boxConfig = IncrementConfig(
+                prefix = "box-",
+                suffix = "",
+                strategy = IncrementStrategy.ALPHABETIC_UPPER
+            )
+            val style = TagStyle()
 
-        dao.insertTag(TagItemEntity("t1", "img1", "s2", "bag-01", 1, 0.1f, 0.1f, style, bagConfig, false, 101L))
-        dao.insertTag(TagItemEntity("t2", "img1", "s2", "box-B", 2, 0.2f, 0.2f, style, boxConfig, false, 102L))
+            dao.insertStack(
+                ImageStackEntity(
+                    id = "s2",
+                    name = "Multi Variation Stack",
+                    createdAt = 100L,
+                    incrementConfig = boxConfig,
+                    currentDefaultStyle = style,
+                    currentCounterValue = 3,
+                    retroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS
+                )
+            )
+            dao.insertImages(
+                listOf(StackImageEntity("img1", "s2", "/tmp/1.jpg", 0, 1000, 800, "Angle 1"))
+            )
 
-        val newConfig = IncrementConfig(prefix = "item_", suffix = "#x", strategy = IncrementStrategy.NUMERIC_PADDED_3)
-        val bagVariation = SequenceFormatVariation("bag-", "", IncrementStrategy.NUMERIC_PADDED_2)
+            dao.insertTag(
+                TagItemEntity(
+                    "t1",
+                    "img1",
+                    "s2",
+                    "bag-01",
+                    1,
+                    0.1f,
+                    0.1f,
+                    style,
+                    bagConfig,
+                    false,
+                    101L
+                )
+            )
+            dao.insertTag(
+                TagItemEntity(
+                    "t2",
+                    "img1",
+                    "s2",
+                    "box-B",
+                    2,
+                    0.2f,
+                    0.2f,
+                    style,
+                    boxConfig,
+                    false,
+                    102L
+                )
+            )
 
-        // Only check bagVariation; leave boxVariation unchecked
-        val updatedCount = dao.applySequenceChanges(
-            stackId = "s2",
-            newConfig = newConfig,
-            newCounterValue = 3,
-            selectedVariationsToUpdate = setOf(bagVariation),
-            newPreference = RetroactiveStylePreference.APPLY_TO_ALL_EXISTING
-        )
+            val newConfig = IncrementConfig(
+                prefix = "item_",
+                suffix = "#x",
+                strategy = IncrementStrategy.NUMERIC_PADDED_3
+            )
+            val bagVariation = SequenceFormatVariation(
+                "bag-",
+                "",
+                IncrementStrategy.NUMERIC_PADDED_2
+            )
 
-        assertEquals(1, updatedCount)
-        val domain = dao.getStackWithDetails("s2")!!.toDomainModel()
-        assertEquals("item_001#x", domain.tags[0].label)
-        assertEquals("box-B", domain.tags[1].label)
-        assertEquals(RetroactiveStylePreference.APPLY_TO_ALL_EXISTING, domain.retroactiveSequencePreference)
+            // Only check bagVariation; leave boxVariation unchecked
+            val updatedCount = dao.applySequenceChanges(
+                stackId = "s2",
+                newConfig = newConfig,
+                newCounterValue = 3,
+                selectedVariationsToUpdate = setOf(bagVariation),
+                newPreference = RetroactiveStylePreference.APPLY_TO_ALL_EXISTING
+            )
 
-        db.close()
-    }
+            assertEquals(1, updatedCount)
+            val domain = dao.getStackWithDetails("s2")!!.toDomainModel()
+            assertEquals("item_001#x", domain.tags[0].label)
+            assertEquals("box-B", domain.tags[1].label)
+            assertEquals(
+                RetroactiveStylePreference.APPLY_TO_ALL_EXISTING,
+                domain.retroactiveSequencePreference
+            )
+
+            db.close()
+        }
 }

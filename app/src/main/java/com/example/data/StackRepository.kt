@@ -11,17 +11,14 @@ import com.example.model.StackImage
 import com.example.model.TagItem
 import com.example.model.TagShapeStyle
 import com.example.model.TagStyle
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
-class StackRepository(
-    private val stackDao: StackDao,
-    private val appContext: Context
-) {
+class StackRepository(private val stackDao: StackDao, private val appContext: Context) {
     val allStacks: Flow<List<ImageStack>> = stackDao.observeAllStacks().map { list ->
         list.map { it.toDomainModel() }
     }
@@ -209,9 +206,8 @@ class StackRepository(
         stackDao.placeTagAndIncrement(tag.toEntity(), nextCounterValue)
     }
 
-    suspend fun undoLastTagInStack(stackId: String): TagItemEntity? {
-        return stackDao.undoLastTagInStack(stackId)
-    }
+    suspend fun undoLastTagInStack(stackId: String): TagItemEntity? =
+        stackDao.undoLastTagInStack(stackId)
 
     suspend fun updateTag(tag: TagItem) {
         stackDao.updateTag(tag.toEntity())
@@ -231,15 +227,13 @@ class StackRepository(
         newCounterValue: Int,
         selectedVariationsToUpdate: Set<SequenceFormatVariation>,
         newPreference: RetroactiveStylePreference?
-    ): Int {
-        return stackDao.applySequenceChanges(
-            stackId = stackId,
-            newConfig = newConfig,
-            newCounterValue = newCounterValue,
-            selectedVariationsToUpdate = selectedVariationsToUpdate,
-            newPreference = newPreference
-        )
-    }
+    ): Int = stackDao.applySequenceChanges(
+        stackId = stackId,
+        newConfig = newConfig,
+        newCounterValue = newCounterValue,
+        selectedVariationsToUpdate = selectedVariationsToUpdate,
+        newPreference = newPreference
+    )
 
     suspend fun updateCounterValue(stackId: String, newCounterValue: Int) {
         val details = stackDao.getStackWithDetails(stackId) ?: return

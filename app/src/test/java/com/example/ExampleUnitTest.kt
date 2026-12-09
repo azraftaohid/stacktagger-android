@@ -13,23 +13,44 @@ import org.junit.Test
 class ExampleUnitTest {
     @Test
     fun sequenceFormatter_formatsAllStrategiesCorrectly() {
-        val pad2 = IncrementConfig(prefix = "bag-", suffix = "", strategy = IncrementStrategy.NUMERIC_PADDED_2)
+        val pad2 =
+            IncrementConfig(
+                prefix = "bag-",
+                suffix = "",
+                strategy = IncrementStrategy.NUMERIC_PADDED_2
+            )
         assertEquals("bag-01", SequenceFormatter.format(1, pad2))
         assertEquals("bag-06", SequenceFormatter.format(6, pad2))
         assertEquals("bag-42", SequenceFormatter.format(42, pad2))
 
-        val pad3 = IncrementConfig(prefix = "item_", suffix = "-x", strategy = IncrementStrategy.NUMERIC_PADDED_3)
+        val pad3 =
+            IncrementConfig(
+                prefix = "item_",
+                suffix = "-x",
+                strategy = IncrementStrategy.NUMERIC_PADDED_3
+            )
         assertEquals("item_007-x", SequenceFormatter.format(7, pad3))
 
-        val plain = IncrementConfig(prefix = "#", suffix = "", strategy = IncrementStrategy.NUMERIC_PLAIN)
+        val plain =
+            IncrementConfig(prefix = "#", suffix = "", strategy = IncrementStrategy.NUMERIC_PLAIN)
         assertEquals("#12", SequenceFormatter.format(12, plain))
 
-        val upper = IncrementConfig(prefix = "zone-", suffix = "", strategy = IncrementStrategy.ALPHABETIC_UPPER)
+        val upper =
+            IncrementConfig(
+                prefix = "zone-",
+                suffix = "",
+                strategy = IncrementStrategy.ALPHABETIC_UPPER
+            )
         assertEquals("zone-A", SequenceFormatter.format(1, upper))
         assertEquals("zone-Z", SequenceFormatter.format(26, upper))
         assertEquals("zone-AA", SequenceFormatter.format(27, upper))
 
-        val lower = IncrementConfig(prefix = "", suffix = ")", strategy = IncrementStrategy.ALPHABETIC_LOWER)
+        val lower =
+            IncrementConfig(
+                prefix = "",
+                suffix = ")",
+                strategy = IncrementStrategy.ALPHABETIC_LOWER
+            )
         assertEquals("a)", SequenceFormatter.format(1, lower))
         assertEquals("c)", SequenceFormatter.format(3, lower))
     }

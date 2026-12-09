@@ -52,9 +52,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun StackTaggerApp(
-    viewModel: StackViewModel = viewModel()
-) {
+fun StackTaggerApp(viewModel: StackViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -90,6 +88,7 @@ fun StackTaggerApp(
                 is UiEvent.ShowSnackbar -> {
                     snackbarHostState.showSnackbar(event.message)
                 }
+
                 is UiEvent.LaunchShareIntent -> {
                     runCatching {
                         context.startActivity(event.intent)
@@ -124,7 +123,9 @@ fun StackTaggerApp(
                         onSelectImage = { viewModel.selectImage(it) },
                         onAddGalleryImages = {
                             appendGalleryLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
                             )
                         },
                         onAddDemoAngle = { viewModel.appendDemoAngleToActiveStack() },
@@ -147,7 +148,9 @@ fun StackTaggerApp(
                         stacks = uiState.stacks,
                         onOpenStack = { viewModel.openStack(it) },
                         onOpenNewStackDialog = { viewModel.setNewStackDialogOpen(true) },
-                        onCreateDemoStack = { viewModel.createSampleDemoStack(openImmediately = true) },
+                        onCreateDemoStack = {
+                            viewModel.createSampleDemoStack(openImmediately = true)
+                        },
                         onDeleteStack = { viewModel.deleteStack(it) }
                     )
                 }
@@ -169,7 +172,9 @@ fun StackTaggerApp(
                         pendingNewStackStart = startVal
                         viewModel.setNewStackDialogOpen(false)
                         newStackGalleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
                         )
                     },
                     onCreateWithDemoImages = {

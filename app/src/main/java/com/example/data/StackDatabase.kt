@@ -24,8 +24,8 @@ import com.example.model.SequenceFormatter
 import com.example.model.StackImage
 import com.example.model.TagItem
 import com.example.model.TagStyle
-import kotlinx.coroutines.flow.Flow
 import kotlin.math.max
+import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "image_stacks")
 data class ImageStackEntity(
@@ -36,7 +36,8 @@ data class ImageStackEntity(
     @Embedded(prefix = "style_") val currentDefaultStyle: TagStyle,
     val currentCounterValue: Int,
     val retroactiveStylePreference: RetroactiveStylePreference,
-    val retroactiveSequencePreference: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS
+    val retroactiveSequencePreference: RetroactiveStylePreference =
+        RetroactiveStylePreference.ASK_ALWAYS
 )
 
 @Entity(
@@ -121,7 +122,11 @@ data class StackWithDetails(
                 title = it.title
             )
         },
-        tags = tags.sortedWith(compareBy<TagItemEntity> { it.createdAt }.thenBy { it.sequenceNumber }).map {
+        tags = tags.sortedWith(
+            compareBy<TagItemEntity> {
+                it.createdAt
+            }.thenBy { it.sequenceNumber }
+        ).map {
             TagItem(
                 id = it.id,
                 imageId = it.imageId,
@@ -306,7 +311,8 @@ interface StackDao {
         val updatedStack = details.stack.copy(
             incrementConfig = newConfig,
             currentCounterValue = newCounterValue,
-            retroactiveSequencePreference = newPreference ?: details.stack.retroactiveSequencePreference
+            retroactiveSequencePreference =
+                newPreference ?: details.stack.retroactiveSequencePreference
         )
         updateStack(updatedStack)
 
@@ -355,18 +361,16 @@ abstract class StackDatabase : RoomDatabase() {
 
     companion object {
         @Volatile
-        private var INSTANCE: StackDatabase? = null
+        private var instance: StackDatabase? = null
 
-        fun getInstance(context: Context): StackDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
-                    StackDatabase::class.java,
-                    "stack_tagger_db"
-                ).fallbackToDestructiveMigration(dropAllTables = true).build()
-                INSTANCE = instance
-                instance
-            }
+        fun getInstance(context: Context): StackDatabase = instance ?: synchronized(this) {
+            val created = Room.databaseBuilder(
+                context.applicationContext,
+                StackDatabase::class.java,
+                "stack_tagger_db"
+            ).fallbackToDestructiveMigration(dropAllTables = true).build()
+            instance = created
+            created
         }
     }
 }

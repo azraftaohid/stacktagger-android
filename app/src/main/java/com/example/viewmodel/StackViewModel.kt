@@ -17,6 +17,8 @@ import com.example.model.SequenceFormatter
 import com.example.model.StackImage
 import com.example.model.TagItem
 import com.example.model.TagStyle
+import java.util.UUID
+import kotlin.math.max
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,8 +29,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
-import kotlin.math.max
 
 data class PendingSequenceChange(
     val newConfig: IncrementConfig,
@@ -36,11 +36,7 @@ data class PendingSequenceChange(
     val variations: List<Pair<SequenceFormatVariation, Int>>
 )
 
-data class ImportProgressState(
-    val current: Int,
-    val total: Int,
-    val label: String
-)
+data class ImportProgressState(val current: Int, val total: Int, val label: String)
 
 data class StackUiState(
     val stacks: List<ImageStack> = emptyList(),
@@ -82,7 +78,7 @@ sealed class UiEvent {
 class StackViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: StackRepository
 
-    private val _internalState = MutableStateFlow(InternalViewState())
+    private val internalState = MutableStateFlow(InternalViewState())
     private val _events = MutableSharedFlow<UiEvent>()
     val events = _events.asSharedFlow()
 
@@ -94,7 +90,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
         uiState = combine(
             repository.allStacks,
-            _internalState
+            internalState
         ) { stacks, internal ->
             val validStackId = internal.activeStackId?.takeIf { id -> stacks.any { it.id == id } }
             val currentStack = stacks.find { it.id == validStackId }
@@ -140,7 +136,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openStack(stackId: String) {
         val stack = uiState.value.stacks.find { it.id == stackId }
-        _internalState.update {
+        internalState.update {
             it.copy(
                 activeStackId = stackId,
                 selectedImageId = stack?.images?.firstOrNull()?.id,
@@ -153,7 +149,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeActiveStack() {
-        _internalState.update {
+        internalState.update {
             it.copy(
                 activeStackId = null,
                 selectedImageId = null,
@@ -168,23 +164,18 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectImage(imageId: String) {
-        _internalState.update { it.copy(selectedImageId = imageId) }
+        internalState.update { it.copy(selectedImageId = imageId) }
     }
 
     fun setNewStackDialogOpen(open: Boolean) {
-        _internalState.update { it.copy(isNewStackDialogOpen = open) }
+        internalState.update { it.copy(isNewStackDialogOpen = open) }
     }
 
-    fun createNewStackFromGallery(
-        name: String,
-        prefix: String,
-        startValue: Int,
-        uris: List<Uri>
-    ) {
+    fun createNewStackFromGallery(name: String, prefix: String, startValue: Int, uris: List<Uri>) {
         if (uris.isEmpty()) return
         val cleanName = name.ifBlank { "New Stack" }
         viewModelScope.launch {
-            _internalState.update {
+            internalState.update {
                 it.copy(
                     isNewStackDialogOpen = false,
                     importProgress = ImportProgressState(
@@ -205,7 +196,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 incrementConfig = config,
                 defaultStyle = TagStyle(),
                 onProgress = { current, total ->
-                    _internalState.update { state ->
+                    internalState.update { state ->
                         state.copy(
                             importProgress = ImportProgressState(
                                 current = current,
@@ -216,7 +207,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             )
-            _internalState.update {
+            internalState.update {
                 it.copy(
                     importProgress = null,
                     activeStackId = stackId,
@@ -235,7 +226,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 prepopulateSampleTags = true
             )
             if (openImmediately) {
-                _internalState.update {
+                internalState.update {
                     it.copy(
                         isNewStackDialogOpen = false,
                         activeStackId = stackId,
@@ -251,7 +242,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val name = uiState.value.stacks.find { it.id == stackId }?.name ?: "Stack"
             repository.deleteStack(stackId)
-            if (_internalState.value.activeStackId == stackId) {
+            if (internalState.value.activeStackId == stackId) {
                 closeActiveStack()
             }
             _events.emit(UiEvent.ShowSnackbar("Deleted \"$name\""))
@@ -262,7 +253,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val stack = uiState.value.activeStack ?: return
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            _internalState.update {
+            internalState.update {
                 it.copy(
                     importProgress = ImportProgressState(
                         current = 1,
@@ -275,7 +266,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 stackId = stack.id,
                 uris = uris,
                 onProgress = { current, total ->
-                    _internalState.update { state ->
+                    internalState.update { state ->
                         state.copy(
                             importProgress = ImportProgressState(
                                 current = current,
@@ -286,7 +277,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             )
-            _internalState.update { it.copy(importProgress = null) }
+            internalState.update { it.copy(importProgress = null) }
             if (count > 0) {
                 _events.emit(UiEvent.ShowSnackbar("Added $count photo(s)"))
             }
@@ -298,7 +289,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val added = repository.appendDemoImage(stack.id)
             if (added != null) {
-                _internalState.update { it.copy(selectedImageId = added.id) }
+                internalState.update { it.copy(selectedImageId = added.id) }
                 _events.emit(UiEvent.ShowSnackbar("Added ${added.title}"))
             }
         }
@@ -349,7 +340,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
             val targetImg = stack.images.find { it.id == undone.imageId }
             val switchedImage = undone.imageId != state.selectedImageId
             if (switchedImage) {
-                _internalState.update { it.copy(selectedImageId = undone.imageId) }
+                internalState.update { it.copy(selectedImageId = undone.imageId) }
             }
             val imgLabel = targetImg?.title ?: "Image"
             val suffixMsg = if (switchedImage) " on $imgLabel" else ""
@@ -372,18 +363,14 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openTagInspector(tag: TagItem) {
-        _internalState.update { it.copy(inspectingTagId = tag.id) }
+        internalState.update { it.copy(inspectingTagId = tag.id) }
     }
 
     fun closeTagInspector() {
-        _internalState.update { it.copy(inspectingTagId = null) }
+        internalState.update { it.copy(inspectingTagId = null) }
     }
 
-    fun saveInspectedTagEdits(
-        tag: TagItem,
-        newLabel: String,
-        newStyle: TagStyle
-    ) {
+    fun saveInspectedTagEdits(tag: TagItem, newLabel: String, newStyle: TagStyle) {
         val trimmed = newLabel.trim().ifEmpty { tag.label }
         val isCustom = tag.isCustomLabel || (trimmed != tag.label)
         val updated = tag.copy(
@@ -393,7 +380,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             repository.updateTag(updated)
-            _internalState.update { it.copy(inspectingTagId = null) }
+            internalState.update { it.copy(inspectingTagId = null) }
             _events.emit(UiEvent.ShowSnackbar("Updated \"$trimmed\""))
         }
     }
@@ -407,14 +394,14 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 tagId = tagId,
                 renumberSubsequent = renumberSubsequent
             )
-            _internalState.update { it.copy(inspectingTagId = null) }
+            internalState.update { it.copy(inspectingTagId = null) }
             val modeText = if (renumberSubsequent) " & re-numbered" else ""
             _events.emit(UiEvent.ShowSnackbar("Deleted \"$deletedLabel\"$modeText"))
         }
     }
 
     fun openConfigSheet(initialTab: Int = 0) {
-        _internalState.update {
+        internalState.update {
             it.copy(
                 isConfigSheetOpen = true,
                 configSheetInitialTab = initialTab
@@ -423,7 +410,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeConfigSheet() {
-        _internalState.update { it.copy(isConfigSheetOpen = false) }
+        internalState.update { it.copy(isConfigSheetOpen = false) }
     }
 
     /**
@@ -459,7 +446,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     selectedVariationsToUpdate = emptySet(),
                     newPreference = null
                 )
-                _internalState.update { it.copy(isConfigSheetOpen = false) }
+                internalState.update { it.copy(isConfigSheetOpen = false) }
                 val previewNext = SequenceFormatter.format(sanitizedCounter, sanitizedConfig)
                 _events.emit(UiEvent.ShowSnackbar("Next tag: $previewNext"))
             }
@@ -468,7 +455,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
         when (stack.retroactiveSequencePreference) {
             RetroactiveStylePreference.ASK_ALWAYS -> {
-                _internalState.update {
+                internalState.update {
                     it.copy(
                         isConfigSheetOpen = false,
                         pendingSequenceChange = PendingSequenceChange(
@@ -479,6 +466,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+
             RetroactiveStylePreference.APPLY_TO_NEW_ONLY -> {
                 viewModelScope.launch {
                     repository.applySequenceChanges(
@@ -488,10 +476,11 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                         selectedVariationsToUpdate = emptySet(),
                         newPreference = null
                     )
-                    _internalState.update { it.copy(isConfigSheetOpen = false) }
+                    internalState.update { it.copy(isConfigSheetOpen = false) }
                     _events.emit(UiEvent.ShowSnackbar("Sequence applied to future tags only"))
                 }
             }
+
             RetroactiveStylePreference.APPLY_TO_ALL_EXISTING -> {
                 viewModelScope.launch {
                     val allVariations = variations.map { it.first }.toSet()
@@ -502,8 +491,10 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                         selectedVariationsToUpdate = allVariations,
                         newPreference = null
                     )
-                    _internalState.update { it.copy(isConfigSheetOpen = false) }
-                    _events.emit(UiEvent.ShowSnackbar("Updated $count existing tags & future sequence"))
+                    internalState.update { it.copy(isConfigSheetOpen = false) }
+                    _events.emit(
+                        UiEvent.ShowSnackbar("Updated $count existing tags & future sequence")
+                    )
                 }
             }
         }
@@ -515,7 +506,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         neverShowAgainOnThisStack: Boolean
     ) {
         val stack = uiState.value.activeStack ?: return
-        val pending = _internalState.value.pendingSequenceChange ?: return
+        val pending = internalState.value.pendingSequenceChange ?: return
 
         val updatedPreference = if (neverShowAgainOnThisStack) {
             if (applyToExisting) {
@@ -537,7 +528,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 selectedVariationsToUpdate = variationsToUpdate,
                 newPreference = updatedPreference
             )
-            _internalState.update { it.copy(pendingSequenceChange = null) }
+            internalState.update { it.copy(pendingSequenceChange = null) }
             val msg = if (applyToExisting && updatedCount > 0) {
                 "Updated $updatedCount existing tags & future sequence"
             } else {
@@ -548,7 +539,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissRetroactiveSequenceDialog() {
-        _internalState.update { it.copy(pendingSequenceChange = null) }
+        internalState.update { it.copy(pendingSequenceChange = null) }
     }
 
     fun adjustCounterByStep(deltaSteps: Int) {
@@ -578,7 +569,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     applyToAllExisting = false,
                     newPreference = null
                 )
-                _internalState.update { it.copy(isConfigSheetOpen = false) }
+                internalState.update { it.copy(isConfigSheetOpen = false) }
                 _events.emit(UiEvent.ShowSnackbar("Style saved"))
             }
             return
@@ -586,13 +577,14 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
         when (stack.retroactiveStylePreference) {
             RetroactiveStylePreference.ASK_ALWAYS -> {
-                _internalState.update {
+                internalState.update {
                     it.copy(
                         isConfigSheetOpen = false,
                         pendingRetroactiveStyle = newStyle
                     )
                 }
             }
+
             RetroactiveStylePreference.APPLY_TO_NEW_ONLY -> {
                 viewModelScope.launch {
                     repository.applyStyleChanges(
@@ -601,10 +593,11 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                         applyToAllExisting = false,
                         newPreference = null
                     )
-                    _internalState.update { it.copy(isConfigSheetOpen = false) }
+                    internalState.update { it.copy(isConfigSheetOpen = false) }
                     _events.emit(UiEvent.ShowSnackbar("Style applied to future tags only"))
                 }
             }
+
             RetroactiveStylePreference.APPLY_TO_ALL_EXISTING -> {
                 viewModelScope.launch {
                     repository.applyStyleChanges(
@@ -613,7 +606,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                         applyToAllExisting = true,
                         newPreference = null
                     )
-                    _internalState.update { it.copy(isConfigSheetOpen = false) }
+                    internalState.update { it.copy(isConfigSheetOpen = false) }
                     _events.emit(
                         UiEvent.ShowSnackbar("Style applied to all ${stack.tags.size} tags")
                     )
@@ -627,7 +620,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         neverShowAgainOnThisStack: Boolean
     ) {
         val stack = uiState.value.activeStack ?: return
-        val styleToApply = _internalState.value.pendingRetroactiveStyle ?: return
+        val styleToApply = internalState.value.pendingRetroactiveStyle ?: return
 
         val updatedPreference = if (neverShowAgainOnThisStack) {
             if (applyToAllExisting) {
@@ -646,7 +639,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 applyToAllExisting = applyToAllExisting,
                 newPreference = updatedPreference
             )
-            _internalState.update { it.copy(pendingRetroactiveStyle = null) }
+            internalState.update { it.copy(pendingRetroactiveStyle = null) }
             val msg = if (applyToAllExisting) {
                 "Updated all ${stack.tags.size} tags & future style"
             } else {
@@ -657,11 +650,11 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissRetroactiveStyleDialog() {
-        _internalState.update { it.copy(pendingRetroactiveStyle = null) }
+        internalState.update { it.copy(pendingRetroactiveStyle = null) }
     }
 
     fun setStackSettingsDialogOpen(open: Boolean) {
-        _internalState.update { it.copy(isStackSettingsDialogOpen = open) }
+        internalState.update { it.copy(isStackSettingsDialogOpen = open) }
     }
 
     fun saveStackSettings(
@@ -677,7 +670,7 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 retroactiveStylePreference = retroactiveStylePreference,
                 retroactiveSequencePreference = retroactiveSequencePreference
             )
-            _internalState.update { it.copy(isStackSettingsDialogOpen = false) }
+            internalState.update { it.copy(isStackSettingsDialogOpen = false) }
             _events.emit(UiEvent.ShowSnackbar("Settings saved"))
         }
     }
@@ -686,13 +679,13 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val stack = uiState.value.activeStack ?: return
         viewModelScope.launch {
             repository.clearAllTagsInStack(stack.id, resetCounterToStart)
-            _internalState.update { it.copy(isStackSettingsDialogOpen = false) }
+            internalState.update { it.copy(isStackSettingsDialogOpen = false) }
             _events.emit(UiEvent.ShowSnackbar("Cleared all tags"))
         }
     }
 
     fun setExportSheetOpen(open: Boolean) {
-        _internalState.update { it.copy(isExportSheetOpen = open) }
+        internalState.update { it.copy(isExportSheetOpen = open) }
     }
 
     fun exportSaveToGallery(onlyActiveImage: Boolean) {
@@ -701,20 +694,22 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val targetImageId = if (onlyActiveImage) state.activeImage?.id else null
 
         viewModelScope.launch {
-            _internalState.update { it.copy(isBusyExporting = true) }
+            internalState.update { it.copy(isBusyExporting = true) }
             val result = StackExportEngine.saveImagesToGallery(
                 context = getApplication(),
                 stack = stack,
                 targetImageId = targetImageId
             )
-            _internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
+            internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
             when (result) {
                 is ExportResult.SavedToGallery -> {
                     _events.emit(
                         UiEvent.ShowSnackbar("Saved ${result.count} photo(s) to Gallery")
                     )
                 }
+
                 is ExportResult.Error -> _events.emit(UiEvent.ShowSnackbar(result.message))
+
                 else -> {}
             }
         }
@@ -726,18 +721,20 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val targetImageId = if (onlyActiveImage) state.activeImage?.id else null
 
         viewModelScope.launch {
-            _internalState.update { it.copy(isBusyExporting = true) }
+            internalState.update { it.copy(isBusyExporting = true) }
             val result = StackExportEngine.shareAnnotatedImages(
                 context = getApplication(),
                 stack = stack,
                 targetImageId = targetImageId
             )
-            _internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
+            internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
             when (result) {
                 is ExportResult.ReadyToShare -> {
                     _events.emit(UiEvent.LaunchShareIntent(result.intent))
                 }
+
                 is ExportResult.Error -> _events.emit(UiEvent.ShowSnackbar(result.message))
+
                 else -> {}
             }
         }
@@ -746,17 +743,19 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     fun exportCsvSummary() {
         val stack = uiState.value.activeStack ?: return
         viewModelScope.launch {
-            _internalState.update { it.copy(isBusyExporting = true) }
+            internalState.update { it.copy(isBusyExporting = true) }
             val result = StackExportEngine.exportStackCsv(
                 context = getApplication(),
                 stack = stack
             )
-            _internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
+            internalState.update { it.copy(isBusyExporting = false, isExportSheetOpen = false) }
             when (result) {
                 is ExportResult.ReadyToShare -> {
                     _events.emit(UiEvent.LaunchShareIntent(result.intent))
                 }
+
                 is ExportResult.Error -> _events.emit(UiEvent.ShowSnackbar(result.message))
+
                 else -> {}
             }
         }

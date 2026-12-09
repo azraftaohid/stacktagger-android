@@ -172,10 +172,7 @@ fun StacksHomeScreen(
 }
 
 @Composable
-private fun EmptyStacksHeroCard(
-    onOpenNewStackDialog: () -> Unit,
-    onCreateDemoStack: () -> Unit
-) {
+private fun EmptyStacksHeroCard(onOpenNewStackDialog: () -> Unit, onCreateDemoStack: () -> Unit) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -264,11 +261,7 @@ private fun EmptyStacksHeroCard(
 }
 
 @Composable
-private fun StackSummaryCard(
-    stack: ImageStack,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
-) {
+private fun StackSummaryCard(stack: ImageStack, onClick: () -> Unit, onDelete: () -> Unit) {
     val dateFormat = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
     val formattedDate = dateFormat.format(Date(stack.createdAt))
 
@@ -354,8 +347,16 @@ private fun StackSummaryCard(
                             ) {
                                 Text(
                                     text = "$imgTagCount",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (imgTagCount > 0) Color(0xFFFF8A57) else Color(0xFF9AA4B2),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (imgTagCount >
+                                        0
+                                    ) {
+                                        Color(0xFFFF8A57)
+                                    } else {
+                                        Color(0xFF9AA4B2)
+                                    },
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }

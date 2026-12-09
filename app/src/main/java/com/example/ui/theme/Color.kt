@@ -30,5 +30,5 @@ val TagPresetColors = listOf(
     0xFF3B82F6L, // Cobalt Blue
     0xFFEC4899L, // Neon Magenta
     0xFF111418L, // Studio Carbon
-    0xFFFFFFFFL  // Pure White
+    0xFFFFFFFFL // Pure White
 )

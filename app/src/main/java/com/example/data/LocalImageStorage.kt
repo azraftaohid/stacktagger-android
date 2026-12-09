@@ -15,12 +15,12 @@ import android.graphics.Typeface
 import android.media.ExifInterface
 import android.net.Uri
 import com.example.model.StackImage
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 object LocalImageStorage {
     private const val MAX_IMPORT_DIMENSION = 4096
@@ -101,63 +101,61 @@ object LocalImageStorage {
      * Generates 3 high-detail multi-angle studio scene images ("North Rack", "Center Pallet",
      * "South Dispatch") so users can immediately test multi-image tagging in the emulator.
      */
-    suspend fun generateDemoStackImages(
-        context: Context,
-        stackId: String
-    ): List<StackImage> = withContext(Dispatchers.IO) {
-        val stackDir = File(context.filesDir, "stacks/$stackId").apply { mkdirs() }
-        val scenes = listOf(
-            DemoSceneSpec(
-                order = 0,
-                title = "Angle 1 • North Luggage Rack",
-                bgTop = Color.parseColor("#1A222D"),
-                bgBottom = Color.parseColor("#0F141C"),
-                accentColor = Color.parseColor("#FF6B2C"),
-                itemCount = 6
-            ),
-            DemoSceneSpec(
-                order = 1,
-                title = "Angle 2 • Center Cargo Aisle",
-                bgTop = Color.parseColor("#17262B"),
-                bgBottom = Color.parseColor("#0D161A"),
-                accentColor = Color.parseColor("#00C2D1"),
-                itemCount = 6
-            ),
-            DemoSceneSpec(
-                order = 2,
-                title = "Angle 3 • South Dispatch Bay",
-                bgTop = Color.parseColor("#231D2E"),
-                bgBottom = Color.parseColor("#120E1A"),
-                accentColor = Color.parseColor("#10B981"),
-                itemCount = 5
+    suspend fun generateDemoStackImages(context: Context, stackId: String): List<StackImage> =
+        withContext(Dispatchers.IO) {
+            val stackDir = File(context.filesDir, "stacks/$stackId").apply { mkdirs() }
+            val scenes = listOf(
+                DemoSceneSpec(
+                    order = 0,
+                    title = "Angle 1 • North Luggage Rack",
+                    bgTop = Color.parseColor("#1A222D"),
+                    bgBottom = Color.parseColor("#0F141C"),
+                    accentColor = Color.parseColor("#FF6B2C"),
+                    itemCount = 6
+                ),
+                DemoSceneSpec(
+                    order = 1,
+                    title = "Angle 2 • Center Cargo Aisle",
+                    bgTop = Color.parseColor("#17262B"),
+                    bgBottom = Color.parseColor("#0D161A"),
+                    accentColor = Color.parseColor("#00C2D1"),
+                    itemCount = 6
+                ),
+                DemoSceneSpec(
+                    order = 2,
+                    title = "Angle 3 • South Dispatch Bay",
+                    bgTop = Color.parseColor("#231D2E"),
+                    bgBottom = Color.parseColor("#120E1A"),
+                    accentColor = Color.parseColor("#10B981"),
+                    itemCount = 5
+                )
             )
-        )
 
-        scenes.map { spec ->
-            val width = 1440
-            val height = 1080
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawDemoWarehouseScene(canvas, width.toFloat(), height.toFloat(), spec)
+            scenes.map { spec ->
+                val width = 1440
+                val height = 1080
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                drawDemoWarehouseScene(canvas, width.toFloat(), height.toFloat(), spec)
 
-            val imageId = UUID.randomUUID().toString()
-            val file = File(stackDir, "demo_${spec.order}_$imageId.jpg")
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                val imageId = UUID.randomUUID().toString()
+                val file = File(stackDir, "demo_${spec.order}_$imageId.jpg")
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                bitmap.recycle()
+
+                StackImage(
+                    id = imageId,
+                    stackId = stackId,
+                    imageUri = file.absolutePath,
+                    displayOrder = spec.order,
+                    intrinsicWidth = width,
+                    intrinsicHeight = height,
+                    title = spec.title
+                )
             }
-            bitmap.recycle()
-
-            StackImage(
-                id = imageId,
-                stackId = stackId,
-                imageUri = file.absolutePath,
-                displayOrder = spec.order,
-                intrinsicWidth = width,
-                intrinsicHeight = height,
-                title = spec.title
-            )
         }
-    }
 
     private data class DemoSceneSpec(
         val order: Int,
@@ -168,16 +166,12 @@ object LocalImageStorage {
         val itemCount: Int
     )
 
-    private fun drawDemoWarehouseScene(
-        canvas: Canvas,
-        w: Float,
-        h: Float,
-        spec: DemoSceneSpec
-    ) {
+    private fun drawDemoWarehouseScene(canvas: Canvas, w: Float, h: Float, spec: DemoSceneSpec) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         // Background studio wall & floor gradient
-        paint.shader = LinearGradient(0f, 0f, 0f, h, spec.bgTop, spec.bgBottom, Shader.TileMode.CLAMP)
+        paint.shader =
+            LinearGradient(0f, 0f, 0f, h, spec.bgTop, spec.bgBottom, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
 
@@ -208,10 +202,20 @@ object LocalImageStorage {
 
         val shelf1Y = h * 0.48f
         val shelf2Y = h * 0.84f
-        canvas.drawRoundRect(RectF(w * 0.06f, shelf1Y, w * 0.94f, shelf1Y + 26f), 8f, 8f, shelfPaint)
+        canvas.drawRoundRect(
+            RectF(w * 0.06f, shelf1Y, w * 0.94f, shelf1Y + 26f),
+            8f,
+            8f,
+            shelfPaint
+        )
         canvas.drawRect(w * 0.06f, shelf1Y, w * 0.94f, shelf1Y + 6f, shelfTrimPaint)
 
-        canvas.drawRoundRect(RectF(w * 0.06f, shelf2Y, w * 0.94f, shelf2Y + 30f), 8f, 8f, shelfPaint)
+        canvas.drawRoundRect(
+            RectF(w * 0.06f, shelf2Y, w * 0.94f, shelf2Y + 30f),
+            8f,
+            8f,
+            shelfPaint
+        )
         canvas.drawRect(w * 0.06f, shelf2Y, w * 0.94f, shelf2Y + 6f, shelfTrimPaint)
 
         // Upright rack posts
@@ -319,14 +323,24 @@ object LocalImageStorage {
         paint.color = Color.argb(65, 255, 255, 255)
         if (styleIndex == 0) {
             canvas.drawRoundRect(
-                RectF(left + width * 0.16f, top + height * 0.45f, right - width * 0.16f, bottom - height * 0.14f),
+                RectF(
+                    left + width * 0.16f,
+                    top + height * 0.45f,
+                    right - width * 0.16f,
+                    bottom - height * 0.14f
+                ),
                 14f,
                 14f,
                 paint
             )
         } else {
             canvas.drawRoundRect(
-                RectF(left + width * 0.34f, top + height * 0.28f, right - width * 0.34f, top + height * 0.46f),
+                RectF(
+                    left + width * 0.34f,
+                    top + height * 0.28f,
+                    right - width * 0.34f,
+                    top + height * 0.46f
+                ),
                 8f,
                 8f,
                 paint
@@ -355,18 +369,25 @@ object LocalImageStorage {
         val matrix = Matrix()
         when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+
             ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+
             ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+
             ExifInterface.ORIENTATION_TRANSPOSE -> {
                 matrix.postRotate(90f)
                 matrix.preScale(-1f, 1f)
             }
+
             ExifInterface.ORIENTATION_TRANSVERSE -> {
                 matrix.postRotate(270f)
                 matrix.preScale(-1f, 1f)
             }
+
             else -> return bitmap
         }
         return try {

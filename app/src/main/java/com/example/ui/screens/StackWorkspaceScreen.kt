@@ -421,7 +421,9 @@ private fun BottomImageFilmstrip(
                         ) {
                             Text(
                                 text = "$tagCount",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
                                 color = if (tagCount > 0) Color(0xFFFF8A57) else Color(0xFF9AA4B2),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -469,7 +471,10 @@ private fun BottomImageFilmstrip(
                             DropdownMenuItem(
                                 text = { Text("From Gallery") },
                                 leadingIcon = {
-                                    Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null)
+                                    Icon(
+                                        Icons.Outlined.AddPhotoAlternate,
+                                        contentDescription = null
+                                    )
                                 },
                                 onClick = onAddGalleryImages,
                                 modifier = Modifier.testTag("menu_add_gallery_images")

@@ -512,7 +512,13 @@ fun ColorSwatchRow(
                         .background(swatchColor)
                         .border(
                             width = if (isSelected) 3.dp else 1.dp,
-                            color = if (isSelected) MaterialTheme.colorScheme.secondary else Color(0x66FFFFFF),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                Color(
+                                    0x66FFFFFF
+                                )
+                            },
                             shape = CircleShape
                         )
                         .clickable { onSelectArgb(argb) }
@@ -522,7 +528,13 @@ fun ColorSwatchRow(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected color",
-                            tint = if (argb == 0xFFFFFFFFL || argb == 0xFFF59E0BL) Color.Black else Color.White,
+                            tint = if (argb == 0xFFFFFFFFL ||
+                                argb == 0xFFF59E0BL
+                            ) {
+                                Color.Black
+                            } else {
+                                Color.White
+                            },
                             modifier = Modifier.size(16.dp)
                         )
                     }

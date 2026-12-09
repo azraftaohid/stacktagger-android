@@ -141,6 +141,7 @@ fun TagBadgeVisual(
                         style = Stroke(width = strokeW)
                     )
                 }
+
                 TagShapeStyle.CIRCLE -> {
                     val radius = badgeW / 2f
                     val center = Offset(badgeW / 2f, badgeH / 2f)
@@ -157,6 +158,7 @@ fun TagBadgeVisual(
                         style = Stroke(width = strokeW)
                     )
                 }
+
                 TagShapeStyle.RECTANGLE -> {
                     val corner = CornerRadius(metrics.cornerRadiusPx, metrics.cornerRadiusPx)
                     drawRoundRect(
@@ -174,6 +176,7 @@ fun TagBadgeVisual(
                         style = Stroke(width = strokeW)
                     )
                 }
+
                 TagShapeStyle.PIN_MARKER -> {
                     val corner = CornerRadius(metrics.cornerRadiusPx, metrics.cornerRadiusPx)
                     val pinPath = Path().apply {
@@ -195,6 +198,7 @@ fun TagBadgeVisual(
                         style = Stroke(width = strokeW, join = StrokeJoin.Round)
                     )
                 }
+
                 TagShapeStyle.TEXT_ONLY_OUTLINE -> {
                     val textTopLeft = Offset(
                         x = (badgeW - textLayoutResult.size.width) / 2f,

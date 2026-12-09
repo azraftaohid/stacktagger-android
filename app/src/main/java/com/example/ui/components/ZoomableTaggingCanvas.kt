@@ -87,14 +87,15 @@ fun ZoomableTaggingCanvas(
         transientDragNormalized.keys.retainAll(currentIds)
     }
 
-    val imageRect = remember(viewportSize, activeImage.intrinsicWidth, activeImage.intrinsicHeight) {
-        calculateAspectFitRect(
-            viewportWidth = viewportSize.width.toFloat(),
-            viewportHeight = viewportSize.height.toFloat(),
-            imageWidth = activeImage.intrinsicWidth.toFloat(),
-            imageHeight = activeImage.intrinsicHeight.toFloat()
-        )
-    }
+    val imageRect =
+        remember(viewportSize, activeImage.intrinsicWidth, activeImage.intrinsicHeight) {
+            calculateAspectFitRect(
+                viewportWidth = viewportSize.width.toFloat(),
+                viewportHeight = viewportSize.height.toFloat(),
+                imageWidth = activeImage.intrinsicWidth.toFloat(),
+                imageHeight = activeImage.intrinsicHeight.toFloat()
+            )
+        }
 
     val currentOnPlaceTag by rememberUpdatedState(onPlaceTagAtNormalized)
     val currentImageRect by rememberUpdatedState(imageRect)
@@ -160,7 +161,8 @@ fun ZoomableTaggingCanvas(
                                 if (zoomScale > 1.01f && totalCentroidMove > touchSlop) {
                                     isTransforming = true
                                     val panDelta = event.calculatePan()
-                                    panOffset = clampPanOffset(panOffset + panDelta, zoomScale, size)
+                                    panOffset =
+                                        clampPanOffset(panOffset + panDelta, zoomScale, size)
                                     if (change.positionChanged()) {
                                         change.consume()
                                     }
@@ -174,8 +176,12 @@ fun ZoomableTaggingCanvas(
                         val rect = currentImageRect
                         if (rect.width > 1f && rect.height > 1f) {
                             val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-                            val unzoomedX = (downPos.x - viewportCenter.x - panOffset.x) / zoomScale + viewportCenter.x
-                            val unzoomedY = (downPos.y - viewportCenter.y - panOffset.y) / zoomScale + viewportCenter.y
+                            val unzoomedX =
+                                (downPos.x - viewportCenter.x - panOffset.x) / zoomScale +
+                                    viewportCenter.x
+                            val unzoomedY =
+                                (downPos.y - viewportCenter.y - panOffset.y) / zoomScale +
+                                    viewportCenter.y
 
                             if (rect.contains(Offset(unzoomedX, unzoomedY))) {
                                 val normX = ((unzoomedX - rect.left) / rect.width).coerceIn(0f, 1f)
@@ -232,8 +238,12 @@ fun ZoomableTaggingCanvas(
                 // Map normalized (0..1) -> unzoomed imageRect coordinate -> zoomed screen anchor
                 val unzoomedAnchorX = imageRect.left + activeNorm.x * imageRect.width
                 val unzoomedAnchorY = imageRect.top + activeNorm.y * imageRect.height
-                val screenAnchorX = (unzoomedAnchorX - viewportCenter.x) * zoomScale + viewportCenter.x + panOffset.x
-                val screenAnchorY = (unzoomedAnchorY - viewportCenter.y) * zoomScale + viewportCenter.y + panOffset.y
+                val screenAnchorX =
+                    (unzoomedAnchorX - viewportCenter.x) * zoomScale + viewportCenter.x +
+                        panOffset.x
+                val screenAnchorY =
+                    (unzoomedAnchorY - viewportCenter.y) * zoomScale + viewportCenter.y +
+                        panOffset.y
 
                 // Refinement 6: PIN_MARKER anchors its bottom tip at (screenAnchorX, screenAnchorY);
                 // all other shapes center at (screenAnchorX, screenAnchorY).
@@ -277,7 +287,10 @@ fun ZoomableTaggingCanvas(
                                     val rect = currentImageRect
                                     if (rect.width > 1f && rect.height > 1f) {
                                         val prev = transientDragNormalized[currentTag.id]
-                                            ?: Offset(currentTag.normalizedX, currentTag.normalizedY)
+                                            ?: Offset(
+                                                currentTag.normalizedX,
+                                                currentTag.normalizedY
+                                            )
                                         val deltaNormX = dragAmount.x / (rect.width * currentZoom)
                                         val deltaNormY = dragAmount.y / (rect.height * currentZoom)
                                         transientDragNormalized[currentTag.id] = Offset(
@@ -418,11 +431,7 @@ private fun calculateAspectFitRect(
     return Rect(left, top, left + fittedWidth, top + fittedHeight)
 }
 
-private fun clampPanOffset(
-    offset: Offset,
-    scale: Float,
-    viewportSize: IntSize
-): Offset {
+private fun clampPanOffset(offset: Offset, scale: Float, viewportSize: IntSize): Offset {
     if (scale <= 1f) return Offset.Zero
     val maxPanX = (viewportSize.width * (scale - 1f)) / 2f
     val maxPanY = (viewportSize.height * (scale - 1f)) / 2f
