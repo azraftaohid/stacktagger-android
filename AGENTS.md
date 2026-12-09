@@ -3,7 +3,7 @@
 ## 1. App & reference docs
 - StackTagger is a single-module (`:app`), offline-only Android app: Kotlin 2.2.10, Jetpack Compose + Material 3, Room 2.7.0, Coil 2.7.0, coroutines/Flow. AGP 9.1.1, Gradle 9.3.1, JDK 21, `compileSdk 36.1`.
 - Core invariant: each stack has **one** auto-incrementing counter shared by every photo in it. Switching photos never resets or forks the counter. The database, not UI state, is the authority on its value.
-- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (active phased refactor; work only on the current unchecked item), `docs/AUDIT_REPORT.md` (findings that justify the rules).
+- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (active phased refactor; its "Executor protocol" section is binding; work only on the phase or items you were assigned), `docs/AUDIT_REPORT.md` (findings that justify the rules).
 
 ## 2. Build & verify
 Verified 2026-12-09, JDK 21. Single gate, mandatory before every commit:
@@ -26,7 +26,7 @@ Notes:
 - Ignore the KSP `AWT-EventQueue` stack trace during compilation; it is harmless noise.
 
 Gate debt (may only shrink):
-- Lint disabled IDs: `UnusedResources`, `RedundantLabel`, `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 2.6); `ExifInterface` (→ 3.5); `UseKtx` (→ 7.3).
+- Lint disabled IDs: `UnusedResources`, `RedundantLabel` (→ 2.6); `ExifInterface` (→ 3.5); `UseKtx` (→ 7.3); `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 7.5, owner-supplied icon; `app/build.gradle.kts` still tags them `// 2.6` until item 2.6 corrects it).
 - Detekt transitional baseline: `config/detekt/baseline.xml` (deleted in 7.2).
 
 Rules:

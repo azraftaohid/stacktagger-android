@@ -227,7 +227,6 @@ naming:
   FunctionNaming: { ignoreAnnotated: ['Composable'] }
 style:
   MagicNumber: { excludes: ['**/ui/**', '**/data/demo/**', '**/test/**'] }
-  ForbiddenMethodCall: { active: true }   # defaults include println; printStackTrace is its own rule
 complexity:
   LongMethod: { ignoreAnnotated: ['Composable'], threshold: 80 }
   LongParameterList: { ignoreAnnotated: ['Composable'] }
@@ -240,6 +239,7 @@ potential-bugs:
   ImplicitDefaultLocale: { active: true }   # verified: catches the 5 String.format locale bugs
 ```
 - Result with these overrides (verified): `MagicNumber` drops to 157, with none under `ui/`. Of those, 115 are in the demo scene drawing, which moves to the excluded `data/demo`. The ~42 left (metric ratios in `StackModels.kt`, export geometry, the 4096 caps) become named constants. The remaining hits are real: 5 `ImplicitDefaultLocale`, 5 `TooGenericExceptionCaught`, 2 `SwallowedException`, 1 `LargeClass` (`StackViewModel`), and a few complexity/length rules.
+- **Correction (verified after Phase 1, Detekt 1.23.8 under AGP 9):** `ForbiddenMethodCall` requires type resolution, so it never fires here and was dropped from the config. `PrintStackTrace` fires on simple cases but missed all 4 `e.printStackTrace()` calls in today's code. `printStackTrace(`, `.localizedMessage` and `println(` are therefore enforced as source-text checks in `ArchitectureBoundaryTest` (§4.5).
 - **Package boundaries are not enforced in Detekt.** Detekt 1.23 allows only one `ForbiddenImport` configuration, so it cannot apply different rules per package. Use §4.5 instead.
 - `dev.detekt` `2.0.0-alpha.7` is the only Kotlin-2.2-native line, and it is alpha. Revisit when 2.0 is stable.
 
@@ -264,6 +264,8 @@ Result: works with the configuration cache. After one `spotlessApply`, **6 manua
 - no `OnConflictStrategy.REPLACE` and no `fallbackToDestructiveMigration` under `data/db`
 - no `AndroidViewModel` under `ui`
 - no `demo` scene code in `src/main`
+- no `printStackTrace(`, `.localizedMessage` or `println(` under `src/main` (Detekt cannot enforce these, §4.3)
+- at least one file scanned per existing source set (no vacuous pass)
 
 Result: a prototype ran under `testDebugUnitTest`. It passed on today's code for the rules today's code satisfies, and on a deliberately violated rule it failed with the file and import listed. Use explicit prefix lists, not regexes, so `AGENTS.md` and the test stay in step.
 
