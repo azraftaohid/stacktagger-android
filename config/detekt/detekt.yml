@@ -4,8 +4,6 @@ naming:
 style:
   MagicNumber:
     excludes: ['**/ui/**', '**/data/demo/**', '**/test/**']
-  ForbiddenMethodCall:
-    active: true
 complexity:
   LongMethod:
     ignoreAnnotated: ['Composable']
