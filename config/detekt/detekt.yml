@@ -12,6 +12,12 @@ complexity:
     ignoreAnnotated: ['Composable']
   LargeClass:
     threshold: 400
+  TooManyFunctions:
+    # Owner-approved 2026-12-09 (MIGRATION Phase 3): one method per repository operation;
+    # implementations and Room DAOs are judged by their interface, not by count.
+    thresholdInInterfaces: 25
+    ignoreOverridden: true
+    ignoreAnnotated: ['Dao']
 coroutines:
   GlobalCoroutineUsage:
     active: true
