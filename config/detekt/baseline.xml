@@ -9,72 +9,9 @@
     <ID>CyclomaticComplexMethod:ZoomableTaggingCanvas.kt$@Composable fun ZoomableTaggingCanvas( activeImage: StackImage, tags: List&lt;TagItem&gt;, onPlaceTagAtNormalized: (Float, Float) -&gt; Unit, onTagClicked: (TagItem) -&gt; Unit, onTagMoved: (String, Float, Float) -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LargeClass:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
     <ID>LongMethod:ExampleRobolectricTest.kt$ExampleRobolectricTest$@Test fun `selective sequence format variation update modifies only checked variations`()</ID>
-    <ID>LongMethod:LocalImageStorage.kt$LocalImageStorage$private fun drawDemoWarehouseScene(canvas: Canvas, w: Float, h: Float, spec: DemoSceneSpec)</ID>
     <ID>LongMethod:StackExportEngine.kt$StackExportEngine$private fun drawTagOnCanvas( canvas: Canvas, tag: TagItem, imageWidthPx: Float, imageHeightPx: Float, typeface: Typeface )</ID>
-    <ID>LongMethod:StackRepository.kt$StackRepository$suspend fun createDemoStack( customName: String? = null, prepopulateSampleTags: Boolean = true ): String</ID>
-    <ID>LongParameterList:LocalImageStorage.kt$LocalImageStorage$( canvas: Canvas, left: Float, bottom: Float, width: Float, height: Float, baseColor: Int, styleIndex: Int )</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.04f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.06f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.07f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.092f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.09f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.12f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.14f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.16f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.22f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.23f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.25f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.28f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.32f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.34f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.45f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.46f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.48f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.50f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.52f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.56f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.77f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.78f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.84f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.91f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.92f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.93f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$0.94f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$1080</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$10f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$110</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$1440</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$14f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$17</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$170</ID>
     <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$180f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$185</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$18f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$190f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$195f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$20</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$210f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$215f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$230f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$235f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$24</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$240f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$24f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$255</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$260f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$26f</ID>
     <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$270f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$28</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$3</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$30f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$32</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$32f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$34f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$4f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$65</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$6f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$8f</ID>
-    <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$90</ID>
     <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$90f</ID>
     <ID>MagicNumber:LocalImageStorage.kt$LocalImageStorage$92</ID>
     <ID>MagicNumber:StackExportEngine.kt$StackExportEngine$0.08f</ID>
@@ -102,14 +39,6 @@
     <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$1.5f</ID>
     <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$11f</ID>
     <ID>MagicNumber:StackModels.kt$TagMetricsCalculator$160f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.25f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.34f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.35f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.36f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.50f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.52f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.72f</ID>
-    <ID>MagicNumber:StackRepository.kt$StackRepository$0.77f</ID>
     <ID>MagicNumber:StackViewModel.kt$StackViewModel$5000</ID>
     <ID>MatchingDeclarationName:TagBadgeComposable.kt$MeasuredTagDimensions</ID>
     <ID>MaxLineLength:StackExportEngine.kt$StackExportEngine$"$stackTitle,$orderNum,$imgTitle,$label,${tag.sequenceNumber},$normX,$normY,${tag.style.shapeStyle.name},${tag.isCustomLabel}"</ID>

@@ -73,6 +73,7 @@ fun StackWorkspaceScreen(
     stack: ImageStack,
     activeImage: StackImage,
     activeImageTags: List<TagItem>,
+    demoAvailable: Boolean,
     onBack: () -> Unit,
     onSelectImage: (String) -> Unit,
     onAddGalleryImages: () -> Unit,
@@ -205,6 +206,7 @@ fun StackWorkspaceScreen(
             BottomImageFilmstrip(
                 stack = stack,
                 activeImageId = activeImage.id,
+                demoAvailable = demoAvailable,
                 showAddMenu = showAddImageMenu,
                 onToggleAddMenu = { showAddImageMenu = it },
                 onSelectImage = onSelectImage,
@@ -342,6 +344,7 @@ private fun NextTagControlStrip(
 private fun BottomImageFilmstrip(
     stack: ImageStack,
     activeImageId: String,
+    demoAvailable: Boolean,
     showAddMenu: Boolean,
     onToggleAddMenu: (Boolean) -> Unit,
     onSelectImage: (String) -> Unit,
@@ -479,14 +482,19 @@ private fun BottomImageFilmstrip(
                                 onClick = onAddGalleryImages,
                                 modifier = Modifier.testTag("menu_add_gallery_images")
                             )
-                            DropdownMenuItem(
-                                text = { Text("Sample Photo") },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
-                                },
-                                onClick = onAddDemoAngle,
-                                modifier = Modifier.testTag("menu_add_demo_angle")
-                            )
+                            if (demoAvailable) {
+                                DropdownMenuItem(
+                                    text = { Text("Sample Photo") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Outlined.AutoAwesome,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = onAddDemoAngle,
+                                    modifier = Modifier.testTag("menu_add_demo_angle")
+                                )
+                            }
                         }
                     }
                 }

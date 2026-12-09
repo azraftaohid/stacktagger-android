@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -21,6 +20,7 @@ import me.azraftaohid.stacktagger.data.ExportResult
 import me.azraftaohid.stacktagger.data.StackDatabase
 import me.azraftaohid.stacktagger.data.StackExportEngine
 import me.azraftaohid.stacktagger.data.StackRepository
+import me.azraftaohid.stacktagger.data.demo.DemoContent
 import me.azraftaohid.stacktagger.model.ImageStack
 import me.azraftaohid.stacktagger.model.IncrementConfig
 import me.azraftaohid.stacktagger.model.RetroactiveStylePreference
@@ -82,6 +82,8 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     private val _events = MutableSharedFlow<UiEvent>()
     val events = _events.asSharedFlow()
 
+    val demoAvailable: Boolean = DemoContent.isAvailable
+
     val uiState: StateFlow<StackUiState>
 
     init {
@@ -122,16 +124,6 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = StackUiState()
         )
-
-        viewModelScope.launch {
-            val existing = repository.allStacks.first()
-            if (existing.isEmpty()) {
-                repository.createDemoStack(
-                    customName = "Sample • Warehouse Bag Audit",
-                    prepopulateSampleTags = true
-                )
-            }
-        }
     }
 
     fun openStack(stackId: String) {
@@ -207,6 +199,11 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             )
+            if (stackId == null) {
+                internalState.update { it.copy(importProgress = null) }
+                _events.emit(UiEvent.ShowSnackbar("Could not import the selected photos."))
+                return@launch
+            }
             internalState.update {
                 it.copy(
                     importProgress = null,
@@ -219,12 +216,11 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createSampleDemoStack(openImmediately: Boolean = true) {
+        if (!demoAvailable) return
         viewModelScope.launch {
             val count = uiState.value.stacks.size + 1
-            val stackId = repository.createDemoStack(
-                customName = "Demo Stack #$count",
-                prepopulateSampleTags = true
-            )
+            val stackId = repository.loadDemoStack(customName = "Demo Stack #$count")
+                ?: return@launch
             if (openImmediately) {
                 internalState.update {
                     it.copy(
@@ -285,9 +281,10 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun appendDemoAngleToActiveStack() {
+        if (!demoAvailable) return
         val stack = uiState.value.activeStack ?: return
         viewModelScope.launch {
-            val added = repository.appendDemoImage(stack.id)
+            val added = repository.appendSamplePhoto(stack.id)
             if (added != null) {
                 internalState.update { it.copy(selectedImageId = added.id) }
                 _events.emit(UiEvent.ShowSnackbar("Added ${added.title}"))

@@ -127,7 +127,6 @@ class ArchitectureBoundaryTest {
         assertNoViolations("data/db", violations)
     }
 
-    @Ignore("Enabled in MIGRATION 2.8")
     @Test
     fun `src main contains no demo scene generation code`() {
         val mainSources = loadSources(listOf(MAIN_SOURCE_SET))
@@ -266,9 +265,13 @@ class ArchitectureBoundaryTest {
         private const val PKG = "me.azraftaohid.stacktagger"
         private const val PACKAGE_PATH = "me/azraftaohid/stacktagger"
         private const val MAIN_SOURCE_SET = "app/src/main/java"
+        private const val DEBUG_SOURCE_SET = "app/src/debug/java"
+        private const val RELEASE_SOURCE_SET = "app/src/release/java"
 
         private val SOURCE_SETS = listOf(
-            MAIN_SOURCE_SET
+            MAIN_SOURCE_SET,
+            DEBUG_SOURCE_SET,
+            RELEASE_SOURCE_SET
         )
 
         private val DOMAIN_ALLOWED_PREFIXES = listOf(
@@ -351,7 +354,9 @@ class ArchitectureBoundaryTest {
         private val FORBIDDEN_DEMO_MAIN_TOKENS = listOf(
             "generateDemoStackImages",
             "drawDemoWarehouseScene",
-            "DemoSceneSpec"
+            "DemoSceneSpec",
+            "createDemoStack",
+            "appendDemoImage"
         )
 
         // Transitional exempt list: may only shrink as files are refactored or deleted.

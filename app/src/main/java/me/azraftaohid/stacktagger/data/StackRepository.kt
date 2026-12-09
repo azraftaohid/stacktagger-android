@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import me.azraftaohid.stacktagger.data.demo.DemoContent
 import me.azraftaohid.stacktagger.model.ImageStack
 import me.azraftaohid.stacktagger.model.IncrementConfig
 import me.azraftaohid.stacktagger.model.RetroactiveStylePreference
@@ -15,7 +16,6 @@ import me.azraftaohid.stacktagger.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.model.SequenceFormatter
 import me.azraftaohid.stacktagger.model.StackImage
 import me.azraftaohid.stacktagger.model.TagItem
-import me.azraftaohid.stacktagger.model.TagShapeStyle
 import me.azraftaohid.stacktagger.model.TagStyle
 
 class StackRepository(private val stackDao: StackDao, private val appContext: Context) {
@@ -33,7 +33,7 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         incrementConfig: IncrementConfig,
         defaultStyle: TagStyle,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
-    ): String = withContext(Dispatchers.IO) {
+    ): String? = withContext(Dispatchers.IO) {
         val stackId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val total = uris.size
@@ -48,8 +48,9 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
             )
         }
 
-        val finalImages = importedImages.ifEmpty {
-            LocalImageStorage.generateDemoStackImages(appContext, stackId)
+        if (importedImages.isEmpty()) {
+            File(appContext.filesDir, "stacks/$stackId").deleteRecursively()
+            return@withContext null
         }
 
         val stackEntity = ImageStackEntity(
@@ -65,90 +66,60 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
 
         stackDao.insertStackWithImagesAndTags(
             stack = stackEntity,
-            images = finalImages.map { it.toEntity() }
+            images = importedImages.map { it.toEntity() }
         )
         stackId
     }
 
-    suspend fun createDemoStack(
-        customName: String? = null,
-        prepopulateSampleTags: Boolean = true
-    ): String = withContext(Dispatchers.IO) {
+    suspend fun loadDemoStack(customName: String? = null): String? = withContext(Dispatchers.IO) {
+        if (!DemoContent.isAvailable) return@withContext null
         val stackId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
+        val seed = DemoContent.generateDemoStack(appContext, stackId)
         val config = IncrementConfig(
-            prefix = "bag-",
+            prefix = seed.prefix,
             suffix = "",
-            startValue = 1,
-            stepValue = 1
+            startValue = seed.startValue,
+            stepValue = seed.stepValue
         )
-        val style = TagStyle(
-            sizeScale = 1.0f,
-            backgroundColorArgb = 0xFFFF6B2CL,
-            backgroundAlpha = 0.94f,
-            textColorArgb = 0xFFFFFFFFL,
-            borderColorArgb = 0xFFFFFFFFL,
-            shapeStyle = TagShapeStyle.PILL_BADGE
-        )
-
-        val demoImages = LocalImageStorage.generateDemoStackImages(appContext, stackId)
-        val sampleTags = mutableListOf<TagItemEntity>()
+        val style = TagStyle()
+        val images = seed.images.map { img ->
+            StackImage(
+                id = img.id,
+                stackId = img.stackId,
+                imageUri = img.filePath,
+                displayOrder = img.displayOrder,
+                intrinsicWidth = img.intrinsicWidth,
+                intrinsicHeight = img.intrinsicHeight,
+                title = img.title
+            )
+        }
+        val tags = mutableListOf<TagItemEntity>()
         var nextCounter = config.startValue
-
-        if (prepopulateSampleTags && demoImages.size >= 2) {
-            val angle1Positions = listOf(
-                0.25f to 0.36f,
-                0.52f to 0.34f,
-                0.77f to 0.36f
-            )
-            angle1Positions.forEachIndexed { idx, (nx, ny) ->
-                val seq = nextCounter
-                sampleTags.add(
-                    TagItemEntity(
-                        id = UUID.randomUUID().toString(),
-                        imageId = demoImages[0].id,
-                        stackId = stackId,
-                        label = SequenceFormatter.format(seq, config),
-                        sequenceNumber = seq,
-                        normalizedX = nx,
-                        normalizedY = ny,
-                        style = style,
-                        incrementConfigSnapshot = config,
-                        isCustomLabel = false,
-                        createdAt = now + idx * 10L
-                    )
+        seed.sampleTagSeeds.forEachIndexed { idx, tagSeed ->
+            val targetImage = images.getOrNull(tagSeed.imageIndex) ?: return@forEachIndexed
+            val seq = nextCounter
+            tags.add(
+                TagItemEntity(
+                    id = UUID.randomUUID().toString(),
+                    imageId = targetImage.id,
+                    stackId = stackId,
+                    label = SequenceFormatter.format(seq, config),
+                    sequenceNumber = seq,
+                    normalizedX = tagSeed.normalizedX,
+                    normalizedY = tagSeed.normalizedY,
+                    style = style,
+                    incrementConfigSnapshot = config,
+                    isCustomLabel = false,
+                    createdAt = now + idx * SAMPLE_TAG_TIME_STEP_MS
                 )
-                nextCounter += config.stepValue
-            }
-
-            val angle2Positions = listOf(
-                0.25f to 0.35f,
-                0.50f to 0.72f
             )
-            angle2Positions.forEachIndexed { idx, (nx, ny) ->
-                val seq = nextCounter
-                sampleTags.add(
-                    TagItemEntity(
-                        id = UUID.randomUUID().toString(),
-                        imageId = demoImages[1].id,
-                        stackId = stackId,
-                        label = SequenceFormatter.format(seq, config),
-                        sequenceNumber = seq,
-                        normalizedX = nx,
-                        normalizedY = ny,
-                        style = style,
-                        incrementConfigSnapshot = config,
-                        isCustomLabel = false,
-                        createdAt = now + 100L + idx * 10L
-                    )
-                )
-                nextCounter += config.stepValue
-            }
+            nextCounter += config.stepValue
         }
 
         val stackEntity = ImageStackEntity(
             id = stackId,
-            name = customName?.takeIf { it.isNotBlank() } ?: "Terminal B • Luggage Audit",
+            name = customName?.takeIf { it.isNotBlank() } ?: seed.defaultName,
             createdAt = now,
             incrementConfig = config,
             currentDefaultStyle = style,
@@ -159,8 +130,8 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
 
         stackDao.insertStackWithImagesAndTags(
             stack = stackEntity,
-            images = demoImages.map { it.toEntity() },
-            tags = sampleTags
+            images = images.map { it.toEntity() },
+            tags = tags
         )
         stackId
     }
@@ -188,16 +159,20 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
         added.size
     }
 
-    suspend fun appendDemoImage(stackId: String): StackImage? = withContext(Dispatchers.IO) {
+    suspend fun appendSamplePhoto(stackId: String): StackImage? = withContext(Dispatchers.IO) {
+        if (!DemoContent.isAvailable) return@withContext null
         val details = stackDao.getStackWithDetails(stackId) ?: return@withContext null
         val nextOrder = (details.images.maxOfOrNull { it.displayOrder } ?: -1) + 1
-        val generated = LocalImageStorage.generateDemoStackImages(appContext, stackId)
-        val chosen = generated.getOrElse(nextOrder % generated.size) { generated.first() }
-            .copy(
-                id = UUID.randomUUID().toString(),
-                displayOrder = nextOrder,
-                title = "Angle ${nextOrder + 1} • Extra Bay"
-            )
+        val generated = DemoContent.generateSinglePhoto(appContext, stackId, nextOrder)
+        val chosen = StackImage(
+            id = generated.id,
+            stackId = generated.stackId,
+            imageUri = generated.filePath,
+            displayOrder = generated.displayOrder,
+            intrinsicWidth = generated.intrinsicWidth,
+            intrinsicHeight = generated.intrinsicHeight,
+            title = generated.title
+        )
         stackDao.insertImages(listOf(chosen.toEntity()))
         chosen
     }
@@ -278,6 +253,10 @@ class StackRepository(private val stackDao: StackDao, private val appContext: Co
     suspend fun deleteStack(stackId: String) = withContext(Dispatchers.IO) {
         stackDao.deleteStackById(stackId)
         File(appContext.filesDir, "stacks/$stackId").deleteRecursively()
+    }
+
+    companion object {
+        private const val SAMPLE_TAG_TIME_STEP_MS = 10L
     }
 }
 

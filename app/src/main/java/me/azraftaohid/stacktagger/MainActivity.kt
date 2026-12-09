@@ -119,6 +119,7 @@ fun StackTaggerApp(viewModel: StackViewModel = viewModel()) {
                         stack = activeStack,
                         activeImage = activeImage,
                         activeImageTags = uiState.activeImageTags,
+                        demoAvailable = viewModel.demoAvailable,
                         onBack = { viewModel.closeActiveStack() },
                         onSelectImage = { viewModel.selectImage(it) },
                         onAddGalleryImages = {
@@ -146,6 +147,7 @@ fun StackTaggerApp(viewModel: StackViewModel = viewModel()) {
                 } else {
                     StacksHomeScreen(
                         stacks = uiState.stacks,
+                        demoAvailable = viewModel.demoAvailable,
                         onOpenStack = { viewModel.openStack(it) },
                         onOpenNewStackDialog = { viewModel.setNewStackDialogOpen(true) },
                         onCreateDemoStack = {
@@ -165,6 +167,7 @@ fun StackTaggerApp(viewModel: StackViewModel = viewModel()) {
             // Create New Stack Dialog
             if (uiState.isNewStackDialogOpen) {
                 CreateNewStackDialog(
+                    demoAvailable = viewModel.demoAvailable,
                     onDismiss = { viewModel.setNewStackDialogOpen(false) },
                     onPickFromGallery = { name, prefix, startVal ->
                         pendingNewStackName = name

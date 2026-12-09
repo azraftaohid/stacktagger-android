@@ -787,6 +787,7 @@ fun ExportBottomSheet(
  */
 @Composable
 fun CreateNewStackDialog(
+    demoAvailable: Boolean,
     onDismiss: () -> Unit,
     onPickFromGallery: (name: String, prefix: String, startValue: Int) -> Unit,
     onCreateWithDemoImages: () -> Unit
@@ -855,16 +856,18 @@ fun CreateNewStackDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Choose Photos")
                 }
-                OutlinedButton(
-                    onClick = onCreateWithDemoImages,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_dialog_create_demo_stack")
-                ) {
-                    Text(
-                        text = stringResource(R.string.create_demo_stack),
-                        fontWeight = FontWeight.SemiBold
-                    )
+                if (demoAvailable) {
+                    OutlinedButton(
+                        onClick = onCreateWithDemoImages,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_dialog_create_demo_stack")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.create_demo_stack),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 TextButton(
                     onClick = onDismiss,

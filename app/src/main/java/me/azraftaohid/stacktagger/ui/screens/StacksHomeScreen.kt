@@ -67,6 +67,7 @@ import me.azraftaohid.stacktagger.model.ImageStack
 @Composable
 fun StacksHomeScreen(
     stacks: List<ImageStack>,
+    demoAvailable: Boolean,
     onOpenStack: (String) -> Unit,
     onOpenNewStackDialog: () -> Unit,
     onCreateDemoStack: () -> Unit,
@@ -144,6 +145,7 @@ fun StacksHomeScreen(
                 if (stacks.isEmpty()) {
                     item {
                         EmptyStacksHeroCard(
+                            demoAvailable = demoAvailable,
                             onOpenNewStackDialog = onOpenNewStackDialog,
                             onCreateDemoStack = onCreateDemoStack
                         )
@@ -172,7 +174,11 @@ fun StacksHomeScreen(
 }
 
 @Composable
-private fun EmptyStacksHeroCard(onOpenNewStackDialog: () -> Unit, onCreateDemoStack: () -> Unit) {
+private fun EmptyStacksHeroCard(
+    demoAvailable: Boolean,
+    onOpenNewStackDialog: () -> Unit,
+    onCreateDemoStack: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
@@ -241,19 +247,21 @@ private fun EmptyStacksHeroCard(onOpenNewStackDialog: () -> Unit, onCreateDemoSt
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Choose Photos")
                 }
-                OutlinedButton(
-                    onClick = onCreateDemoStack,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_empty_create_demo")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.create_demo_stack))
+                if (demoAvailable) {
+                    OutlinedButton(
+                        onClick = onCreateDemoStack,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_empty_create_demo")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.create_demo_stack))
+                    }
                 }
             }
         }
