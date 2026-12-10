@@ -1,6 +1,5 @@
 package me.azraftaohid.stacktagger.data.demo
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,22 +10,13 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.toColorInt
-import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
-import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-data class DemoGeneratedImage(
-    val id: String,
-    val stackId: String,
-    val filePath: String,
-    val displayOrder: Int,
-    val intrinsicWidth: Int,
-    val intrinsicHeight: Int,
-    val title: String
-)
+/** One rendered sample photo; the caller stores it and owns (recycles) [bitmap]. */
+data class DemoPhoto(val bitmap: Bitmap, val title: String)
 
 data class DemoTagSeed(val imageIndex: Int, val normalizedX: Float, val normalizedY: Float)
 
@@ -35,94 +25,40 @@ data class DemoStackSeed(
     val prefix: String,
     val startValue: Int,
     val stepValue: Int,
-    val images: List<DemoGeneratedImage>,
+    val photos: List<DemoPhoto>,
     val sampleTagSeeds: List<DemoTagSeed>
 )
 
-object DemoContent {
-    val isAvailable: Boolean = true
-
-    private const val DEMO_IMAGE_WIDTH = 1440
-    private const val DEMO_IMAGE_HEIGHT = 1080
-    private const val DEMO_JPEG_QUALITY = 92
-
-    private val defaultScenes: List<DemoSceneSpec> by lazy {
-        listOf(
-            DemoSceneSpec(
-                order = 0,
-                title = "Angle 1 • North Luggage Rack",
-                bgTop = "#1A222D".toColorInt(),
-                bgBottom = "#0F141C".toColorInt(),
-                accentColor = "#FF6B2C".toColorInt()
-            ),
-            DemoSceneSpec(
-                order = 1,
-                title = "Angle 2 • Center Cargo Aisle",
-                bgTop = "#17262B".toColorInt(),
-                bgBottom = "#0D161A".toColorInt(),
-                accentColor = "#00C2D1".toColorInt()
-            ),
-            DemoSceneSpec(
-                order = 2,
-                title = "Angle 3 • South Dispatch Bay",
-                bgTop = "#231D2E".toColorInt(),
-                bgBottom = "#120E1A".toColorInt(),
-                accentColor = "#10B981".toColorInt()
-            )
+/**
+ * Debug-only sample content. Renders sample photos as bitmaps plus scene metadata; it never
+ * writes files: the repository stores the bitmaps through `ImageFileStore`.
+ */
+class DemoContent(private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+    suspend fun generateDemoStack(): DemoStackSeed = withContext(ioDispatcher) {
+        val photos = defaultScenes.map { spec -> renderScene(spec, spec.title) }
+        val tagSeeds = listOf(
+            DemoTagSeed(imageIndex = 0, normalizedX = 0.25f, normalizedY = 0.36f),
+            DemoTagSeed(imageIndex = 0, normalizedX = 0.52f, normalizedY = 0.34f),
+            DemoTagSeed(imageIndex = 0, normalizedX = 0.77f, normalizedY = 0.36f),
+            DemoTagSeed(imageIndex = 1, normalizedX = 0.25f, normalizedY = 0.35f),
+            DemoTagSeed(imageIndex = 1, normalizedX = 0.50f, normalizedY = 0.72f)
+        )
+        DemoStackSeed(
+            defaultName = "Terminal B • Luggage Audit",
+            prefix = "bag-",
+            startValue = 1,
+            stepValue = 1,
+            photos = photos,
+            sampleTagSeeds = tagSeeds
         )
     }
 
-    suspend fun generateDemoStack(context: Context, stackId: String): DemoStackSeed =
-        withContext(Dispatchers.IO) {
-            val images = defaultScenes.map { spec ->
-                renderSceneToFile(
-                    context = context,
-                    stackId = stackId,
-                    spec = spec,
-                    displayOrder = spec.order,
-                    title = spec.title
-                )
-            }
-            val tagSeeds = listOf(
-                DemoTagSeed(imageIndex = 0, normalizedX = 0.25f, normalizedY = 0.36f),
-                DemoTagSeed(imageIndex = 0, normalizedX = 0.52f, normalizedY = 0.34f),
-                DemoTagSeed(imageIndex = 0, normalizedX = 0.77f, normalizedY = 0.36f),
-                DemoTagSeed(imageIndex = 1, normalizedX = 0.25f, normalizedY = 0.35f),
-                DemoTagSeed(imageIndex = 1, normalizedX = 0.50f, normalizedY = 0.72f)
-            )
-            DemoStackSeed(
-                defaultName = "Terminal B • Luggage Audit",
-                prefix = "bag-",
-                startValue = 1,
-                stepValue = 1,
-                images = images,
-                sampleTagSeeds = tagSeeds
-            )
-        }
-
-    suspend fun generateSinglePhoto(
-        context: Context,
-        stackId: String,
-        displayOrder: Int
-    ): DemoGeneratedImage = withContext(Dispatchers.IO) {
+    suspend fun generateSinglePhoto(displayOrder: Int): DemoPhoto = withContext(ioDispatcher) {
         val baseSpec = defaultScenes[displayOrder % defaultScenes.size]
-        renderSceneToFile(
-            context = context,
-            stackId = stackId,
-            spec = baseSpec,
-            displayOrder = displayOrder,
-            title = "Angle ${displayOrder + 1} • Extra Bay"
-        )
+        renderScene(baseSpec, "Angle ${displayOrder + 1} • Extra Bay")
     }
 
-    private fun renderSceneToFile(
-        context: Context,
-        stackId: String,
-        spec: DemoSceneSpec,
-        displayOrder: Int,
-        title: String
-    ): DemoGeneratedImage {
-        val stackDir = File(context.filesDir, "stacks/$stackId").apply { mkdirs() }
+    private fun renderScene(spec: DemoSceneSpec, title: String): DemoPhoto {
         val bitmap = createBitmap(
             DEMO_IMAGE_WIDTH,
             DEMO_IMAGE_HEIGHT,
@@ -130,23 +66,7 @@ object DemoContent {
         )
         val canvas = Canvas(bitmap)
         drawWarehouseScene(canvas, DEMO_IMAGE_WIDTH.toFloat(), DEMO_IMAGE_HEIGHT.toFloat(), spec)
-
-        val imageId = UUID.randomUUID().toString()
-        val file = File(stackDir, "demo_${displayOrder}_$imageId.jpg")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, DEMO_JPEG_QUALITY, out)
-        }
-        bitmap.recycle()
-
-        return DemoGeneratedImage(
-            id = imageId,
-            stackId = stackId,
-            filePath = file.absolutePath,
-            displayOrder = displayOrder,
-            intrinsicWidth = DEMO_IMAGE_WIDTH,
-            intrinsicHeight = DEMO_IMAGE_HEIGHT,
-            title = title
-        )
+        return DemoPhoto(bitmap = bitmap, title = title)
     }
 
     private data class DemoSceneSpec(
@@ -361,5 +281,38 @@ object DemoContent {
         paint.strokeWidth = 4f
         paint.color = Color.argb(110, 255, 255, 255)
         canvas.drawRoundRect(RectF(bag.left, top, right, bag.bottom), 26f, 26f, paint)
+    }
+
+    companion object {
+        val isAvailable: Boolean = true
+
+        private const val DEMO_IMAGE_WIDTH = 1440
+        private const val DEMO_IMAGE_HEIGHT = 1080
+
+        private val defaultScenes: List<DemoSceneSpec> by lazy {
+            listOf(
+                DemoSceneSpec(
+                    order = 0,
+                    title = "Angle 1 • North Luggage Rack",
+                    bgTop = "#1A222D".toColorInt(),
+                    bgBottom = "#0F141C".toColorInt(),
+                    accentColor = "#FF6B2C".toColorInt()
+                ),
+                DemoSceneSpec(
+                    order = 1,
+                    title = "Angle 2 • Center Cargo Aisle",
+                    bgTop = "#17262B".toColorInt(),
+                    bgBottom = "#0D161A".toColorInt(),
+                    accentColor = "#00C2D1".toColorInt()
+                ),
+                DemoSceneSpec(
+                    order = 2,
+                    title = "Angle 3 • South Dispatch Bay",
+                    bgTop = "#231D2E".toColorInt(),
+                    bgBottom = "#120E1A".toColorInt(),
+                    accentColor = "#10B981".toColorInt()
+                )
+            )
+        }
     }
 }

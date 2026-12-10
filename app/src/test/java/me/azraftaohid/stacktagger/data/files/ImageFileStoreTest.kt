@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
@@ -155,17 +156,37 @@ class ImageFileStoreTest {
     }
 
     @Test
+    fun `a 6000 px source is decoded straight to the cap with no full-size bitmap`() = runBlocking {
+        val decodedSizes = mutableListOf<Pair<Int, Int>>()
+        val boundedStore = ImageFileStore(
+            context = context,
+            ioDispatcher = Dispatchers.Unconfined,
+            decodeImage = { source, listener ->
+                ImageDecoder.decodeBitmap(source, listener).also {
+                    decodedSizes += it.width to it.height
+                }
+            },
+            decodeStream = { _, _ -> throw AssertionError("BitmapFactory fallback used") },
+            transformBitmap = { _, _ -> throw AssertionError("A second bitmap was made") }
+        )
+        val uri = sourceJpeg("huge.jpg", width = 6000, height = 4000)
+
+        val image = boundedStore.importImages(STACK, listOf(uri), MAX).images.single()
+
+        // The only bitmap ever allocated is the capped one (3072 x 2048, about 25 MB),
+        // not the 6000 x 4000 source (96 MB).
+        assertEquals(listOf(3072 to 2048), decodedSizes)
+        assertEquals(3072, image.width)
+        assertEquals(2048, image.height)
+    }
+
+    @Test
     fun `out of memory while decoding counts as failed`() = runBlocking {
         val oomStore = ImageFileStore(
             context = context,
             ioDispatcher = Dispatchers.Unconfined,
-            decodeStream = { input, options ->
-                if (options.inJustDecodeBounds) {
-                    BitmapFactory.decodeStream(input, null, options)
-                } else {
-                    throw OutOfMemoryError("test")
-                }
-            },
+            decodeImage = { _, _ -> throw OutOfMemoryError("test") },
+            decodeStream = { input, options -> BitmapFactory.decodeStream(input, null, options) },
             transformBitmap = ::defaultTransform
         )
 
@@ -175,17 +196,37 @@ class ImageFileStoreTest {
         assertTrue(storedFiles().isEmpty())
     }
 
+    /** A store whose ImageDecoder rejects every source, so the BitmapFactory fallback runs. */
+    private fun fallbackStore(transform: (Bitmap, Matrix) -> Bitmap = ::defaultTransform) =
+        ImageFileStore(
+            context = context,
+            ioDispatcher = Dispatchers.Unconfined,
+            decodeImage = { _, _ -> null },
+            decodeStream = { input, options -> BitmapFactory.decodeStream(input, null, options) },
+            transformBitmap = transform
+        )
+
+    @Test
+    fun `the fallback decode rotates upright and caps the long edge`() = runBlocking {
+        val uri = sourceJpeg(
+            "portrait.jpg",
+            width = 200,
+            height = 100,
+            exif = mapOf(
+                ExifInterface.TAG_ORIENTATION to ExifInterface.ORIENTATION_ROTATE_90.toString()
+            )
+        )
+
+        val image = fallbackStore().importImages(STACK, listOf(uri), 64).images.single()
+
+        assertEquals(32, image.width)
+        assertEquals(64, image.height)
+    }
+
     @Test
     fun `out of memory while rotating counts as failed instead of storing unrotated`() =
         runBlocking {
-            val oomStore = ImageFileStore(
-                context = context,
-                ioDispatcher = Dispatchers.Unconfined,
-                decodeStream = { input, options ->
-                    BitmapFactory.decodeStream(input, null, options)
-                },
-                transformBitmap = { _, _ -> throw OutOfMemoryError("test") }
-            )
+            val oomStore = fallbackStore { _, _ -> throw OutOfMemoryError("test") }
             val uri = sourceJpeg(
                 "portrait.jpg",
                 exif = mapOf(
@@ -198,6 +239,26 @@ class ImageFileStoreTest {
             assertEquals(ImportResult(imported = 1, failed = 1), batch.result)
             assertEquals(1, storedFiles().size)
         }
+
+    @Test
+    fun `generated bitmaps are stored as JPEGs under the stack folder`() = runBlocking {
+        val bitmaps = listOf(
+            Bitmap.createBitmap(30, 20, Bitmap.Config.ARGB_8888),
+            Bitmap.createBitmap(16, 24, Bitmap.Config.ARGB_8888)
+        )
+
+        val batch = store.storeGeneratedImages(STACK, bitmaps)
+
+        assertEquals(ImportResult(imported = 2, failed = 0), batch.result)
+        assertEquals(listOf(30 to 20, 16 to 24), batch.images.map { it.width to it.height })
+        batch.images.forEach { image ->
+            assertTrue(image.relativePath.matches(Regex("stacks/$STACK/img_[0-9a-f-]+\\.jpg")))
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(store.resolve(image.relativePath), bounds)
+            assertEquals(image.width to image.height, bounds.outWidth to bounds.outHeight)
+        }
+        assertTrue(bitmaps.all { it.isRecycled })
+    }
 
     @Test
     fun `cancelled import deletes the files it already wrote`() = runBlocking {

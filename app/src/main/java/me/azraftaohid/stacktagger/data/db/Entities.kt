@@ -81,3 +81,6 @@ data class TagItemEntity(
     /** Per-stack `COALESCE(MAX(placementOrder), 0) + 1`, assigned when the tag is placed. */
     val placementOrder: Long
 )
+
+/** The style columns of one tag, for [StackDao.updateTagStyle]'s partial-entity update. */
+data class TagStyleRow(val id: String, @Embedded(prefix = "tag_style_") val style: TagStyle)

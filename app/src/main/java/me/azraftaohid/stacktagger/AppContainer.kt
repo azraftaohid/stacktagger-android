@@ -29,8 +29,7 @@ class AppContainer(context: Context) {
     val stackRepository: StackRepository = RoomStackRepository(
         stackDao = StackDatabase.getInstance(appContext).stackDao(),
         fileStore = fileStore,
-        settingsRepository = settingsRepository,
-        context = appContext
+        settingsRepository = settingsRepository
     )
 
     val stackExporter: StackExporter = AndroidStackExporter(

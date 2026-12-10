@@ -129,27 +129,14 @@ class WorkspaceViewModel(
     }
 
     fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float) {
-        val tag = uiState.value.stack?.tags?.find { it.id == tagId } ?: return
-        viewModelScope.launch {
-            repository.updateTag(
-                tag.copy(
-                    normalizedX = normalizedX.coerceIn(0f, 1f),
-                    normalizedY = normalizedY.coerceIn(0f, 1f)
-                )
-            )
-        }
+        viewModelScope.launch { repository.moveTag(tagId, normalizedX, normalizedY) }
     }
 
     fun saveTagEdits(tagId: String, newLabel: String, newStyle: TagStyle) {
         val tag = uiState.value.stack?.tags?.find { it.id == tagId } ?: return
         val trimmed = newLabel.trim().ifEmpty { tag.label }
-        val updated = tag.copy(
-            label = trimmed,
-            style = newStyle,
-            isCustomLabel = tag.isCustomLabel || trimmed != tag.label
-        )
         viewModelScope.launch {
-            repository.updateTag(updated)
+            repository.editTag(tagId, newLabel, newStyle)
             dismissDialog()
             send("Updated \"$trimmed\"")
         }

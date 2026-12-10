@@ -1,7 +1,8 @@
 package me.azraftaohid.stacktagger.data
 
-import android.content.Context
+import android.util.Log
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -12,8 +13,8 @@ import me.azraftaohid.stacktagger.data.db.StackDao
 import me.azraftaohid.stacktagger.data.db.StackImageEntity
 import me.azraftaohid.stacktagger.data.db.TagItemEntity
 import me.azraftaohid.stacktagger.data.db.toDomain
-import me.azraftaohid.stacktagger.data.db.toEntity
 import me.azraftaohid.stacktagger.data.demo.DemoContent
+import me.azraftaohid.stacktagger.data.demo.DemoStackSeed
 import me.azraftaohid.stacktagger.data.files.ImageFileStore
 import me.azraftaohid.stacktagger.data.files.ImportBatch
 import me.azraftaohid.stacktagger.data.files.ImportedImage
@@ -41,9 +42,14 @@ class RoomStackRepository(
     private val stackDao: StackDao,
     private val fileStore: ImageFileStore,
     private val settingsRepository: SettingsRepository,
-    context: Context
+    private val demoContent: DemoContent = DemoContent()
 ) : StackRepository {
-    private val appContext = context.applicationContext
+    /**
+     * Built once by `AppContainer` in `Application.onCreate`, so this is the process start:
+     * files written before it belong to an earlier process; later ones may be in flight.
+     */
+    private val processStartMillis = System.currentTimeMillis()
+    private val pruneStarted = AtomicBoolean(false)
 
     override fun observeStackSummaries(): Flow<List<StackSummary>> =
         stackDao.observeStackSummaries().map { rows ->
@@ -109,8 +115,23 @@ class RoomStackRepository(
     override suspend fun loadDemoStack(name: String?): String? {
         if (!DemoContent.isAvailable) return null
         val stackId = UUID.randomUUID().toString()
+        val seed = demoContent.generateDemoStack()
+        val batch = fileStore.storeGeneratedImages(stackId, seed.photos.map { it.bitmap })
+        return if (batch.failed > 0) {
+            fileStore.deleteStackDirectory(stackId)
+            null
+        } else {
+            insertDemoStack(stackId, name, seed, batch)
+        }
+    }
+
+    private suspend fun insertDemoStack(
+        stackId: String,
+        name: String?,
+        seed: DemoStackSeed,
+        batch: ImportBatch
+    ): String {
         val now = System.currentTimeMillis()
-        val seed = DemoContent.generateDemoStack(appContext, stackId)
         val config = IncrementConfig(
             prefix = seed.prefix,
             suffix = "",
@@ -125,16 +146,8 @@ class RoomStackRepository(
             borderColorArgb = 0xFFFFFFFFL,
             shapeStyle = TagShapeStyle.PILL_BADGE
         )
-        val images = seed.images.map { img ->
-            StackImageEntity(
-                id = img.id,
-                stackId = img.stackId,
-                relativePath = fileStore.relativePathOf(img.filePath),
-                displayOrder = img.displayOrder,
-                intrinsicWidth = img.intrinsicWidth,
-                intrinsicHeight = img.intrinsicHeight,
-                title = img.title
-            )
+        val images = batch.images.mapIndexed { index, image ->
+            image.toEntity(stackId, index, seed.photos[index].title)
         }
         val tags = mutableListOf<TagItemEntity>()
         var nextCounter = config.startValue
@@ -168,7 +181,9 @@ class RoomStackRepository(
             retroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
             retroactiveSequencePreference = RetroactiveStylePreference.ASK_ALWAYS
         )
-        stackDao.insertStackWithImagesAndTags(stack = stackEntity, images = images, tags = tags)
+        insertOrDeleteFiles(batch) {
+            stackDao.insertStackWithImagesAndTags(stack = stackEntity, images = images, tags = tags)
+        }
         return stackId
     }
 
@@ -176,18 +191,13 @@ class RoomStackRepository(
         val details = stackDao.getStackWithDetails(stackId)
         if (!DemoContent.isAvailable || details == null) return null
         val nextOrder = (details.images.maxOfOrNull { it.displayOrder } ?: -1) + 1
-        val generated = DemoContent.generateSinglePhoto(appContext, stackId, nextOrder)
-        val chosen = StackImageEntity(
-            id = generated.id,
-            stackId = generated.stackId,
-            relativePath = fileStore.relativePathOf(generated.filePath),
-            displayOrder = generated.displayOrder,
-            intrinsicWidth = generated.intrinsicWidth,
-            intrinsicHeight = generated.intrinsicHeight,
-            title = generated.title
-        )
-        stackDao.insertImages(listOf(chosen))
-        return chosen.toDomain(fileStore::resolve)
+        val photo = demoContent.generateSinglePhoto(nextOrder)
+        val batch = fileStore.storeGeneratedImages(stackId, listOf(photo.bitmap))
+        return batch.images.singleOrNull()?.let { stored ->
+            val chosen = stored.toEntity(stackId, nextOrder, photo.title)
+            insertOrDeleteFiles(batch) { stackDao.insertImages(listOf(chosen)) }
+            chosen.toDomain(fileStore::resolve)
+        }
     }
 
     override suspend fun deleteStack(stackId: String) {
@@ -237,8 +247,12 @@ class RoomStackRepository(
         stackDao.deleteTag(stackId, tagId, renumberSubsequent)
     }
 
-    override suspend fun updateTag(tag: TagItem) {
-        stackDao.updateTag(tag.toEntity())
+    override suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float) {
+        stackDao.moveTag(tagId, normalizedX.coerceIn(0f, 1f), normalizedY.coerceIn(0f, 1f))
+    }
+
+    override suspend fun editTag(tagId: String, label: String, style: TagStyle) {
+        stackDao.editTag(tagId, label.trim().ifEmpty { null }, style)
     }
 
     override suspend fun applyStyleChanges(
@@ -270,14 +284,25 @@ class RoomStackRepository(
         retroactiveStylePreference: RetroactiveStylePreference,
         retroactiveSequencePreference: RetroactiveStylePreference
     ) {
-        val stack = stackDao.getStack(stackId) ?: return
-        stackDao.updateStack(
-            stack.copy(
-                name = newName.ifBlank { stack.name },
-                retroactiveStylePreference = retroactiveStylePreference,
-                retroactiveSequencePreference = retroactiveSequencePreference
-            )
+        stackDao.updateStackSettings(
+            stackId = stackId,
+            name = newName.takeIf { it.isNotBlank() },
+            stylePreference = retroactiveStylePreference,
+            sequencePreference = retroactiveSequencePreference
         )
+    }
+
+    override suspend fun pruneOrphanedFiles() {
+        if (!pruneStarted.compareAndSet(false, true)) return
+        // Paths first: a file is only deleted when no row names it at the time of this read.
+        val knownPaths = stackDao.getAllImagePaths().toSet()
+        val knownStackIds = stackDao.getAllStackIds().toSet()
+        val deleted = fileStore.deleteOrphanedFiles(
+            knownStackIds = knownStackIds,
+            knownPaths = knownPaths,
+            olderThanMillis = processStartMillis - MTIME_SLACK_MS
+        )
+        if (deleted > 0) Log.i(TAG, "Deleted $deleted orphaned photo files")
     }
 
     /** Imports with the import cap the user chose, read at import time. */
@@ -307,17 +332,25 @@ class RoomStackRepository(
         }
     }
 
-    private fun ImportedImage.toEntity(stackId: String, displayOrder: Int) = StackImageEntity(
+    private fun ImportedImage.toEntity(
+        stackId: String,
+        displayOrder: Int,
+        title: String = "Photo ${displayOrder + 1}"
+    ) = StackImageEntity(
         id = id,
         stackId = stackId,
         relativePath = relativePath,
         displayOrder = displayOrder,
         intrinsicWidth = width,
         intrinsicHeight = height,
-        title = "Photo ${displayOrder + 1}"
+        title = title
     )
 
     private companion object {
+        const val TAG = "RoomStackRepository"
         const val SAMPLE_TAG_TIME_STEP_MS = 10L
+
+        /** File timestamps can be truncated (to the second on some file systems). */
+        const val MTIME_SLACK_MS = 2_000L
     }
 }

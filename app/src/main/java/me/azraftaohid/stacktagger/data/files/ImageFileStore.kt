@@ -3,6 +3,7 @@ package me.azraftaohid.stacktagger.data.files
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
@@ -35,12 +36,14 @@ data class ImportBatch(val images: List<ImportedImage>, val failed: Int) {
 class ImageFileStore internal constructor(
     context: Context,
     private val ioDispatcher: CoroutineDispatcher,
+    private val decodeImage: (ImageDecoder.Source, ImageDecoder.OnHeaderDecodedListener) -> Bitmap?,
     private val decodeStream: (InputStream, BitmapFactory.Options) -> Bitmap?,
     private val transformBitmap: (Bitmap, Matrix) -> Bitmap
 ) {
     constructor(context: Context, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) : this(
         context = context,
         ioDispatcher = ioDispatcher,
+        decodeImage = ::decodeOrNull,
         decodeStream = { input, options -> BitmapFactory.decodeStream(input, null, options) },
         transformBitmap = { bitmap, matrix ->
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
@@ -92,6 +95,63 @@ class ImageFileStore internal constructor(
             }
         }
         return ImportBatch(images = imported, failed = sourceUris.size - imported.size)
+    }
+
+    /**
+     * Stores generated [bitmaps] (debug sample photos) in `stacks/<stackId>/` as JPEGs, in
+     * order, and recycles them. A bitmap that cannot be encoded counts as failed. Like
+     * [importImages], the files are deleted if the call fails or is cancelled before the batch
+     * reaches the caller.
+     */
+    suspend fun storeGeneratedImages(stackId: String, bitmaps: List<Bitmap>): ImportBatch {
+        val stored = mutableListOf<ImportedImage>()
+        var handedOver = false
+        try {
+            withContext(ioDispatcher) {
+                val stackDir = File(filesDir, "$STACKS_DIR/$stackId").apply { mkdirs() }
+                bitmaps.forEach { bitmap ->
+                    ensureActive()
+                    storeOne(stackId, stackDir, bitmap)?.let(stored::add)
+                }
+                ensureActive()
+            }
+            handedOver = true
+        } finally {
+            if (!handedOver) {
+                withContext(NonCancellable + ioDispatcher) {
+                    deleteRelative(filesDir, stored.map { it.relativePath })
+                }
+            }
+        }
+        return ImportBatch(images = stored, failed = bitmaps.size - stored.size)
+    }
+
+    /**
+     * Deletes photo files that no database row refers to, left behind when the process died
+     * between copying a photo and committing its row. A file is deleted when its relative path
+     * is not in [knownPaths] and it was last modified before [olderThanMillis]; a stack folder
+     * not in [knownStackIds] is then removed if it is empty and was itself older than that.
+     * Files written after [olderThanMillis] (an import still in flight) are never touched.
+     * Returns how many files were deleted.
+     */
+    suspend fun deleteOrphanedFiles(
+        knownStackIds: Set<String>,
+        knownPaths: Set<String>,
+        olderThanMillis: Long
+    ): Int = withContext(ioDispatcher) {
+        val stackDirs = File(filesDir, STACKS_DIR).listFiles()?.filter { it.isDirectory }
+        var deleted = 0
+        stackDirs.orEmpty().forEach { dir ->
+            // Read before deleting files: each delete moves the folder's own timestamp.
+            val dirIsOld = dir.lastModified() < olderThanMillis
+            dir.listFiles().orEmpty().forEach { file ->
+                val relativePath = "$STACKS_DIR/${dir.name}/${file.name}"
+                val orphaned = file.isFile && relativePath !in knownPaths
+                if (orphaned && file.lastModified() < olderThanMillis && file.delete()) deleted++
+            }
+            if (dir.name !in knownStackIds && dirIsOld && dir.list().isNullOrEmpty()) dir.delete()
+        }
+        deleted
     }
 
     /** Deletes the given stored files; call only after the database change has committed. */
@@ -160,8 +220,49 @@ class ImageFileStore internal constructor(
         return stored
     }
 
-    /** Returns the upright bitmap capped at [maxDimension], or null when it is not an image. */
+    private fun storeOne(stackId: String, stackDir: File, bitmap: Bitmap): ImportedImage? {
+        val id = UUID.randomUUID().toString()
+        val dest = File(stackDir, "img_$id.jpg")
+        val width = bitmap.width
+        val height = bitmap.height
+        var stored: ImportedImage? = null
+        try {
+            if (compressJpegAndRecycle(bitmap, dest)) {
+                stored = ImportedImage(id, "$STACKS_DIR/$stackId/${dest.name}", width, height)
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not write a generated photo", e)
+        } finally {
+            if (stored == null) dest.delete()
+        }
+        return stored
+    }
+
+    /**
+     * Returns the upright bitmap capped at [maxDimension], or null when it is not an image.
+     * [ImageDecoder] decodes straight to the capped size and applies the EXIF orientation
+     * itself, so only one bitmap of at most the cap is ever allocated.
+     */
     private fun decodeUpright(source: Uri, exif: ExifInterface?, maxDimension: Int): Bitmap? {
+        val imageSource = ImageDecoder.createSource(appContext.contentResolver, source)
+        val decoded = decodeImage(imageSource) { decoder, info, _ ->
+            val target = cappedSize(info.size.width, info.size.height, maxDimension)
+            decoder.setTargetSize(target.first, target.second)
+            // Software pixels: the copy is JPEG-encoded straight away.
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        return decoded ?: decodeUprightFallback(source, exif, maxDimension)
+    }
+
+    /**
+     * Fallback for sources [ImageDecoder] rejects: a power-of-two sampled decode, then
+     * [uprightMatrix] for the EXIF orientation and the remaining downscale.
+     */
+    private fun decodeUprightFallback(
+        source: Uri,
+        exif: ExifInterface?,
+        maxDimension: Int
+    ): Bitmap? {
         val decoded = decodeAtLeast(source, maxDimension) ?: return null
         val orientation = exif?.getAttributeInt(
             ExifInterface.TAG_ORIENTATION,
@@ -194,5 +295,16 @@ class ImageFileStore internal constructor(
     companion object {
         private const val TAG = "ImageFileStore"
         private const val STACKS_DIR = "stacks"
+
+        /** [ImageDecoder.decodeBitmap], or null when the decoder rejects the source. */
+        private fun decodeOrNull(
+            source: ImageDecoder.Source,
+            listener: ImageDecoder.OnHeaderDecodedListener
+        ): Bitmap? = try {
+            ImageDecoder.decodeBitmap(source, listener)
+        } catch (e: ImageDecoder.DecodeException) {
+            Log.w(TAG, "ImageDecoder rejected a photo; trying BitmapFactory", e)
+            null
+        }
     }
 }

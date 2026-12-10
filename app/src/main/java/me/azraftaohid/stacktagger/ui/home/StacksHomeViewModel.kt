@@ -64,6 +64,11 @@ class StacksHomeViewModel(
     private val importProgressState = MutableStateFlow<ImportProgressState?>(null)
     val importProgress: StateFlow<ImportProgressState?> = importProgressState.asStateFlow()
 
+    init {
+        // Home is the start destination; the repository runs this once per process.
+        viewModelScope.launch { repository.pruneOrphanedFiles() }
+    }
+
     fun openCreateDialog() {
         savedStateHandle[KEY_CREATE_DIALOG_OPEN] = true
     }

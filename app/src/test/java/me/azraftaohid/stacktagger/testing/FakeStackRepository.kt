@@ -55,7 +55,9 @@ class FakeStackRepository : StackRepository {
     val placeTagCalls = mutableListOf<Pair<String, String>>()
     val counterCalls = mutableListOf<String>()
     val deleteTagCalls = mutableListOf<Pair<String, Boolean>>()
-    val updatedTags = mutableListOf<TagItem>()
+    val movedTags = mutableListOf<Triple<String, Float, Float>>()
+    val editedTags = mutableListOf<Triple<String, String, TagStyle>>()
+    var pruneCalls = 0
     val removeImageCalls = mutableListOf<RemoveImageCall>()
     val styleCalls = mutableListOf<StyleCall>()
     val sequenceCalls = mutableListOf<SequenceCall>()
@@ -134,8 +136,16 @@ class FakeStackRepository : StackRepository {
         deleteTagCalls += tagId to renumberSubsequent
     }
 
-    override suspend fun updateTag(tag: TagItem) {
-        updatedTags += tag
+    override suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float) {
+        movedTags += Triple(tagId, normalizedX, normalizedY)
+    }
+
+    override suspend fun editTag(tagId: String, label: String, style: TagStyle) {
+        editedTags += Triple(tagId, label, style)
+    }
+
+    override suspend fun pruneOrphanedFiles() {
+        pruneCalls++
     }
 
     override suspend fun applyStyleChanges(

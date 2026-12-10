@@ -1,16 +1,12 @@
 package me.azraftaohid.stacktagger.data.demo
 
-import android.content.Context
+import android.graphics.Bitmap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-data class DemoGeneratedImage(
-    val id: String,
-    val stackId: String,
-    val filePath: String,
-    val displayOrder: Int,
-    val intrinsicWidth: Int,
-    val intrinsicHeight: Int,
-    val title: String
-)
+/** One rendered sample photo; the caller stores it and owns (recycles) [bitmap]. */
+data class DemoPhoto(val bitmap: Bitmap, val title: String)
 
 data class DemoTagSeed(val imageIndex: Int, val normalizedX: Float, val normalizedY: Float)
 
@@ -19,20 +15,23 @@ data class DemoStackSeed(
     val prefix: String,
     val startValue: Int,
     val stepValue: Int,
-    val images: List<DemoGeneratedImage>,
+    val photos: List<DemoPhoto>,
     val sampleTagSeeds: List<DemoTagSeed>
 )
 
-object DemoContent {
-    val isAvailable: Boolean = false
-
-    suspend fun generateDemoStack(context: Context, stackId: String): DemoStackSeed =
+/** Release stub: sample content is debug-only, so the generators always throw. */
+class DemoContent(private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO) {
+    suspend fun generateDemoStack(): DemoStackSeed = withContext(ioDispatcher) {
         throw UnsupportedOperationException("Demo content is not available in release builds.")
+    }
 
-    suspend fun generateSinglePhoto(
-        context: Context,
-        stackId: String,
-        displayOrder: Int
-    ): DemoGeneratedImage =
-        throw UnsupportedOperationException("Demo content is not available in release builds.")
+    suspend fun generateSinglePhoto(displayOrder: Int): DemoPhoto = withContext(ioDispatcher) {
+        throw UnsupportedOperationException(
+            "Sample photo $displayOrder is not available in release builds."
+        )
+    }
+
+    companion object {
+        val isAvailable: Boolean = false
+    }
 }

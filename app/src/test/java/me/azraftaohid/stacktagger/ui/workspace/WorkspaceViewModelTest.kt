@@ -329,6 +329,19 @@ class WorkspaceViewModelTest {
     }
 
     @Test
+    fun `tag moves and edits send only the changed fields, never a snapshot of the tag`() =
+        runTest {
+            val vm = viewModel()
+            val style = TagStyle(shapeStyle = TagShapeStyle.CIRCLE)
+
+            vm.moveTag("t1", 0.3f, 0.4f)
+            vm.saveTagEdits("t1", "  FRAGILE  ", style)
+
+            assertEquals(listOf(Triple("t1", 0.3f, 0.4f)), repository.movedTags)
+            assertEquals(listOf(Triple("t1", "  FRAGILE  ", style)), repository.editedTags)
+        }
+
+    @Test
     fun `share export emits a share event for the current photo`() = runTest {
         val ready = ExportResult.ReadyToShare(listOf("content://x"), "image/jpeg", "s", "t")
         exporter.result = ready

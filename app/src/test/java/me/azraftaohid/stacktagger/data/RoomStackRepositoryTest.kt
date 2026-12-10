@@ -1,9 +1,13 @@
 package me.azraftaohid.stacktagger.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +24,7 @@ import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,10 +35,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-/** §3.D2: removing a photo, with and without renumbering, and the file delete after commit. */
+/**
+ * §3.D2: removing a photo, with and without renumbering, and the file delete after commit; import
+ * cleanup when the insert fails; targeted updates that leave the counter alone; and the sweep
+ * of photo files orphaned by process death.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RoomStackRepositoryTest {
     private lateinit var context: Context
     private lateinit var db: StackDatabase
@@ -47,8 +58,7 @@ class RoomStackRepositoryTest {
         repository = RoomStackRepository(
             stackDao = db.stackDao(),
             fileStore = ImageFileStore(context, Dispatchers.Unconfined),
-            settingsRepository = FakeSettingsRepository(),
-            context = context
+            settingsRepository = FakeSettingsRepository()
         )
     }
 
@@ -56,6 +66,7 @@ class RoomStackRepositoryTest {
     fun tearDown() {
         db.close()
         File(context.filesDir, "stacks").deleteRecursively()
+        File(context.cacheDir, "sources").deleteRecursively()
     }
 
     private fun photoFile(imageId: String) = File(context.filesDir, "stacks/$STACK/$imageId.jpg")
@@ -173,6 +184,151 @@ class RoomStackRepositoryTest {
         )
     }
 
+    private fun sourceJpeg(name: String): String {
+        val file = File(context.cacheDir, "sources/$name").apply { parentFile?.mkdirs() }
+        val bitmap = Bitmap.createBitmap(40, 20, Bitmap.Config.ARGB_8888)
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        return Uri.fromFile(file).toString()
+    }
+
+    private fun stackFiles(): List<File> =
+        File(context.filesDir, "stacks/$STACK").listFiles()?.toList().orEmpty()
+
+    @Test
+    fun `append whose insert fails because the stack is gone reports it and leaves no files`() {
+        seedStack()
+        val before = stackFiles().toSet()
+        val uris = listOf(sourceJpeg("x.jpg"), sourceJpeg("y.jpg"))
+
+        val failure = runCatching {
+            runBlocking {
+                repository.appendImages(STACK, uris) { current, total ->
+                    // The stack is deleted elsewhere after the copies, before the insert.
+                    if (current == total) {
+                        db.openHelper.writableDatabase.execSQL(
+                            "DELETE FROM image_stacks WHERE id = ?",
+                            arrayOf(STACK)
+                        )
+                    }
+                }
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is SQLiteConstraintException)
+        assertEquals(before, stackFiles().toSet())
+    }
+
+    @Test
+    fun `settings saves never overwrite the counter that placeTag advanced`() {
+        seedStack()
+        // A snapshot read before the last placement, as a modal settings dialog would hold.
+        val stale = stack()
+        runBlocking { repository.placeTag(STACK, IMAGE_A, 0.5f, 0.5f) }
+        assertEquals(stale.currentCounterValue + 1, stack().currentCounterValue)
+
+        runBlocking {
+            repository.updateStackSettings(
+                stackId = STACK,
+                newName = "Renamed",
+                retroactiveStylePreference = RetroactiveStylePreference.APPLY_TO_ALL_EXISTING,
+                retroactiveSequencePreference = RetroactiveStylePreference.APPLY_TO_NEW_ONLY
+            )
+        }
+
+        val saved = stack()
+        assertEquals(6, saved.currentCounterValue)
+        assertEquals("Renamed", saved.name)
+        assertEquals(
+            RetroactiveStylePreference.APPLY_TO_ALL_EXISTING,
+            saved.retroactiveStylePreference
+        )
+        assertEquals(
+            RetroactiveStylePreference.APPLY_TO_NEW_ONLY,
+            saved.retroactiveSequencePreference
+        )
+        assertEquals(stale.incrementConfig, saved.incrementConfig)
+        assertEquals(stale.currentDefaultStyle, saved.currentDefaultStyle)
+
+        runBlocking {
+            repository.updateStackSettings(
+                STACK,
+                "  ",
+                RetroactiveStylePreference.ASK_ALWAYS,
+                RetroactiveStylePreference.ASK_ALWAYS
+            )
+        }
+        assertEquals("Renamed", stack().name)
+        assertEquals(6, stack().currentCounterValue)
+    }
+
+    @Test
+    fun `moving and editing a tag write only those fields`() {
+        seedStack()
+        val original = stack().tags.first()
+        val style = TagStyle(shapeStyle = TagShapeStyle.CIRCLE)
+
+        runBlocking { repository.moveTag(original.id, 1.5f, 0.25f) }
+        runBlocking { repository.editTag(original.id, "   ", style) }
+        val restyled = stack().tags.first { it.id == original.id }
+        runBlocking { repository.editTag(original.id, " FRAGILE ", style) }
+        val edited = stack().tags.first { it.id == original.id }
+
+        assertEquals(1f, restyled.normalizedX)
+        assertEquals(0.25f, restyled.normalizedY)
+        assertEquals(original.label, restyled.label)
+        assertFalse(restyled.isCustomLabel)
+        assertEquals(style, restyled.style)
+        assertEquals("FRAGILE", edited.label)
+        assertTrue(edited.isCustomLabel)
+        assertEquals(original.sequenceNumber, edited.sequenceNumber)
+        assertEquals(original.placementOrder, edited.placementOrder)
+        assertEquals(original.incrementConfigSnapshot, edited.incrementConfigSnapshot)
+        assertEquals(5, stack().currentCounterValue)
+    }
+
+    private fun writeFile(relativePath: String, modifiedAt: Long): File =
+        File(context.filesDir, relativePath).apply {
+            parentFile?.mkdirs()
+            writeText("jpeg")
+            setLastModified(modifiedAt)
+        }
+
+    @Test
+    fun `pruning deletes old orphaned files and folders but keeps rows' files and new files`() {
+        seedStack()
+        val old = System.currentTimeMillis() - ONE_HOUR_MS
+        val orphanInStack = writeFile("stacks/$STACK/img_orphan.jpg", old)
+        val orphanStackFile = writeFile("stacks/ghost/img_1.jpg", old)
+        val orphanStackDir = orphanStackFile.parentFile!!.apply { setLastModified(old) }
+        val inFlight = writeFile("stacks/new-stack/img_2.jpg", System.currentTimeMillis())
+        val inFlightInStack = writeFile("stacks/$STACK/img_new.jpg", System.currentTimeMillis())
+        listOf(IMAGE_A, IMAGE_B).forEach { photoFile(it).setLastModified(old) }
+
+        runBlocking { repository.pruneOrphanedFiles() }
+
+        assertFalse(orphanInStack.exists())
+        assertFalse(orphanStackFile.exists())
+        assertFalse(orphanStackDir.exists())
+        assertTrue(inFlight.exists())
+        assertTrue(inFlightInStack.exists())
+        assertTrue(photoFile(IMAGE_A).exists())
+        assertTrue(photoFile(IMAGE_B).exists())
+    }
+
+    @Test
+    fun `pruning runs once per process`() {
+        seedStack()
+        runBlocking { repository.pruneOrphanedFiles() }
+        val orphan = writeFile(
+            "stacks/ghost/img_1.jpg",
+            System.currentTimeMillis() - ONE_HOUR_MS
+        )
+
+        runBlocking { repository.pruneOrphanedFiles() }
+
+        assertTrue(orphan.exists())
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         private val state = MutableStateFlow(AppSettings())
         override val settings: Flow<AppSettings> = state
@@ -186,5 +342,6 @@ class RoomStackRepositoryTest {
         const val STACK = "s"
         const val IMAGE_A = "a"
         const val IMAGE_B = "b"
+        const val ONE_HOUR_MS = 3_600_000L
     }
 }

@@ -239,7 +239,7 @@ class CounterTransactionTest {
         val first = dao.placeTag("s", "a", 0.2f, 0.3f, now = 1L)!!
         dao.placeTag("s", "b", 0.4f, 0.5f, now = 2L)
         val third = dao.placeTag("s", "b", 0.6f, 0.7f, now = 3L)!!
-        dao.updateTag(third.copy(label = "FRAGILE-VIP", isCustomLabel = true))
+        dao.updateTagLabel(third.id, "FRAGILE-VIP")
 
         dao.deleteTag("s", first.id, renumberSubsequent = true)
 

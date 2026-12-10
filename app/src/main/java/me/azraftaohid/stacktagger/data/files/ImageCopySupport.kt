@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 private const val TAG = "ImageFileStore"
 private const val JPEG_QUALITY = 92
@@ -40,6 +41,14 @@ internal fun sampleSizeAtLeast(longestEdge: Int, target: Int): Int {
         sampleSize *= 2
     }
     return sampleSize
+}
+
+/** [width] x [height] scaled down, keeping the aspect ratio, so the long edge fits [maxEdge]. */
+internal fun cappedSize(width: Int, height: Int, maxEdge: Int): Pair<Int, Int> {
+    val longest = max(width, height)
+    if (longest <= maxEdge) return width to height
+    val scale = maxEdge.toDouble() / longest
+    return max(1, (width * scale).roundToInt()) to max(1, (height * scale).roundToInt())
 }
 
 /** Smallest power-of-two sample size that keeps the long edge at or below [maxEdge]. */

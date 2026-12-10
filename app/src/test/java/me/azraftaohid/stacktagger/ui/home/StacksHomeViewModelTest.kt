@@ -179,6 +179,13 @@ class StacksHomeViewModelTest {
     }
 
     @Test
+    fun `creating Home starts the orphaned-file sweep`() {
+        viewModel()
+
+        assertEquals(1, repository.pruneCalls)
+    }
+
+    @Test
     fun `stacks expose repository summaries`() = runTest {
         val summary = StackSummary("a", "A", 0L, 2, 5, emptyList())
         repository.summaries.value = listOf(summary)

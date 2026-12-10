@@ -67,8 +67,14 @@ interface StackRepository {
 
     suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean)
 
-    /** Saves position, label or style edits of one tag; never changes the counter. */
-    suspend fun updateTag(tag: TagItem)
+    /** Moves one tag; writes only its position (each coordinate clamped to 0..1). */
+    suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float)
+
+    /**
+     * Saves one tag's label and style. A blank [label] keeps the stored label; a changed label
+     * marks the tag custom. Never changes its sequence number, order or the counter.
+     */
+    suspend fun editTag(tagId: String, label: String, style: TagStyle)
 
     suspend fun applyStyleChanges(
         stackId: String,
@@ -86,6 +92,14 @@ interface StackRepository {
         newPreference: RetroactiveStylePreference?
     ): Int
 
+    /**
+     * Deletes photo files no stack or photo row refers to (left behind when the process died
+     * mid-import). Runs once per process; later calls do nothing. Files written since the
+     * process started are kept.
+     */
+    suspend fun pruneOrphanedFiles()
+
+    /** Renames the stack (a blank name keeps it) and saves its preferences; never the counter. */
     suspend fun updateStackSettings(
         stackId: String,
         newName: String,

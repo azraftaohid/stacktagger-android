@@ -58,8 +58,35 @@ interface StackDao {
     @Insert
     suspend fun insertTags(tags: List<TagItemEntity>)
 
-    @Update
-    suspend fun updateTag(tag: TagItemEntity)
+    /** Moves one tag; writes only its position, never its label, sequence or order. */
+    @Query(
+        "UPDATE tag_items SET normalizedX = :normalizedX, normalizedY = :normalizedY WHERE id = :tagId"
+    )
+    suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float)
+
+    /**
+     * Sets one tag's label; it becomes a custom label once it differs from the stored one.
+     * Writes only `label` and `isCustomLabel`.
+     */
+    @Query(
+        """
+        UPDATE tag_items
+        SET isCustomLabel = (isCustomLabel OR label != :label), label = :label
+        WHERE id = :tagId
+        """
+    )
+    suspend fun updateTagLabel(tagId: String, label: String)
+
+    /** Writes only the style columns of one tag (a partial-entity update). */
+    @Update(entity = TagItemEntity::class)
+    suspend fun updateTagStyle(row: TagStyleRow)
+
+    /** Saves a tag's label (null keeps the stored one) and style; nothing else changes. */
+    @Transaction
+    suspend fun editTag(tagId: String, label: String?, style: TagStyle) {
+        if (label != null) updateTagLabel(tagId, label)
+        updateTagStyle(TagStyleRow(id = tagId, style = style))
+    }
 
     @Update
     suspend fun updateTags(tags: List<TagItemEntity>)
@@ -69,6 +96,32 @@ interface StackDao {
 
     @Query("SELECT * FROM image_stacks WHERE id = :stackId LIMIT 1")
     suspend fun getStack(stackId: String): ImageStackEntity?
+
+    /**
+     * Renames a stack ([name] null keeps the stored name) and saves its retroactive preferences.
+     * Writes only those columns, so the counter, sequence and style are never touched.
+     */
+    @Query(
+        """
+        UPDATE image_stacks
+        SET name = COALESCE(:name, name),
+            retroactiveStylePreference = :stylePreference,
+            retroactiveSequencePreference = :sequencePreference
+        WHERE id = :stackId
+        """
+    )
+    suspend fun updateStackSettings(
+        stackId: String,
+        name: String?,
+        stylePreference: RetroactiveStylePreference,
+        sequencePreference: RetroactiveStylePreference
+    )
+
+    @Query("SELECT id FROM image_stacks")
+    suspend fun getAllStackIds(): List<String>
+
+    @Query("SELECT relativePath FROM stack_images")
+    suspend fun getAllImagePaths(): List<String>
 
     @Query("UPDATE image_stacks SET currentCounterValue = :value WHERE id = :stackId")
     suspend fun writeCounter(stackId: String, value: Int)
