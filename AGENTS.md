@@ -3,7 +3,7 @@
 ## 1. App & reference docs
 - StackTagger is a single-module (`:app`), offline-only Android app: Kotlin 2.2.10, Jetpack Compose + Material 3, Room 2.7.0, Coil 2.7.0, coroutines/Flow. AGP 9.1.1, Gradle 9.3.1, JDK 21, `compileSdk 36.1`.
 - Core invariant: each stack has **one** auto-incrementing counter shared by every photo in it. Switching photos never resets or forks the counter. The database, not UI state, is the authority on its value.
-- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (active phased refactor; its "Executor protocol" section is binding; work only on the phase or items you were assigned), `docs/AUDIT_REPORT.md` (findings that justify the rules).
+- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (phased refactor, complete except the owner-supplied launcher icon, item 7.5; its "Executor protocol" section is binding for any item you are assigned), `docs/AUDIT_REPORT.md` (findings that justify the rules).
 
 ## 2. Build & verify
 Verified 2026-12-09, JDK 21. Two gates.
@@ -32,9 +32,7 @@ Notes:
 - Release builds are unsigned unless `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` are set.
 - Ignore the KSP `AWT-EventQueue` stack trace during compilation; it is harmless noise.
 
-Gate debt (may only shrink):
-- Lint disabled IDs: `ExifInterface` (→ 3.5); `UseKtx` (→ 7.3); `IconLauncherShape`, `MonochromeLauncherIcon`, `IconLocation` (→ 7.5, owner-supplied icon).
-- Detekt transitional baseline: `config/detekt/baseline.xml` (deleted in 7.2).
+Gate debt (may only shrink): lint disables `IconLauncherShape`, `MonochromeLauncherIcon` and `IconLocation` until the owner-supplied launcher icon lands (MIGRATION 7.5). There is no Detekt baseline.
 
 Rules:
 - Before every commit, run the commit gate (or the full gate when the commit touches a file class listed above); while iterating, use the fast-loop commands.
@@ -107,12 +105,11 @@ Threading, storage & images:
 - Release: `isMinifyEnabled = true`, `isShrinkResources = true`; `proguard-rules.pro` stays empty unless a release smoke test fails. Release signing applies only when `KEYSTORE_PATH` is set; no `debugConfig` signing config. No secrets, keystores or `.env` in git.
 - English only; no translation work.
 
-## 5. Legacy code rule
-- Everything under `com.example` (and, after the Phase 2 move, any file still on `ArchitectureBoundaryTest`'s legacy-exempt list) is transitional. `StackViewModel`, `StackDatabase.kt` DAO default methods, `StackRepository` demo code, `LocalImageStorage`, `StackExportEngine` and `StackDialogs.kt` are not examples to follow.
-- New files and every line you touch follow sections 3–4, even when the surrounding legacy file does not.
-- Touch only files in the active `docs/MIGRATION.md` item's scope. No drive-by refactors, renames, reformatting or dependency bumps in other files. Note out-of-scope problems in your summary instead.
-- A legacy-exempt list or baseline may only shrink. Never add a file or issue to it.
-- Keep the app compiling at every commit. Tick the MIGRATION checkbox in the same commit as the work.
+## 5. Change discipline
+- Every file follows sections 3–4; there is no legacy code and no exemption. New files and every line you touch must too.
+- Touch only files in your task's scope (for a `docs/MIGRATION.md` item, its phase's Scope). No drive-by refactors, renames, reformatting or dependency bumps in other files. Note out-of-scope problems in your summary instead.
+- Never add a legacy-exempt list to `ArchitectureBoundaryTest` or reintroduce a Detekt baseline.
+- Keep the app compiling at every commit. When working a MIGRATION item, tick its checkbox in the same commit as the work.
 
 ## 6. Hard boundaries (ask first)
 Stop and get explicit approval before you:
