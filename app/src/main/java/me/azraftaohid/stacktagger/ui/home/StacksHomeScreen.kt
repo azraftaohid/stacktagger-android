@@ -81,6 +81,7 @@ fun StacksHomeRoute(
     val stacks by viewModel.stacks.collectAsStateWithLifecycle()
     val isCreateDialogOpen by viewModel.isCreateDialogOpen.collectAsStateWithLifecycle()
     val importProgress by viewModel.importProgress.collectAsStateWithLifecycle()
+    val stackPendingDeletion by viewModel.stackPendingDeletion.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
@@ -100,8 +101,16 @@ fun StacksHomeRoute(
         onOpenStack = onOpenStack,
         onOpenNewStackDialog = viewModel::openCreateDialog,
         onCreateDemoStack = viewModel::loadSampleStack,
-        onDeleteStack = viewModel::deleteStack
+        onDeleteStack = viewModel::requestDeleteStack
     )
+
+    stackPendingDeletion?.let { stack ->
+        DeleteStackDialog(
+            stack = stack,
+            onConfirm = viewModel::confirmDeleteStack,
+            onDismiss = viewModel::dismissDeleteStack
+        )
+    }
 
     if (isCreateDialogOpen) {
         CreateStackDialog(

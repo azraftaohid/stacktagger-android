@@ -187,4 +187,72 @@ class StacksHomeViewModelTest {
 
         assertEquals(listOf(summary), vm.stacks.value)
     }
+
+    @Test
+    fun `delete request names the stack with its counts and deletes nothing yet`() = runTest {
+        val summary = StackSummary("a", "Inventory", 0L, 2, 17, emptyList())
+        repository.summaries.value = listOf(summary)
+        val vm = viewModel()
+        backgroundScope.launch(dispatcher) { vm.stackPendingDeletion.collect {} }
+
+        vm.requestDeleteStack("a")
+
+        assertEquals(summary, vm.stackPendingDeletion.value)
+        assertEquals(
+            "\"Inventory\", its 2 photos and 17 tags will be deleted. This cannot be undone.",
+            deleteStackMessage(summary)
+        )
+        assertTrue(repository.deletedStackIds.isEmpty())
+    }
+
+    @Test
+    fun `cancelled delete keeps the stack`() = runTest {
+        repository.summaries.value = listOf(StackSummary("a", "A", 0L, 1, 0, emptyList()))
+        val vm = viewModel()
+        backgroundScope.launch(dispatcher) { vm.stackPendingDeletion.collect {} }
+        vm.requestDeleteStack("a")
+
+        vm.dismissDeleteStack()
+        vm.confirmDeleteStack()
+
+        assertNull(vm.stackPendingDeletion.value)
+        assertTrue(repository.deletedStackIds.isEmpty())
+    }
+
+    @Test
+    fun `confirmed delete removes the stack and reports it`() = runTest {
+        repository.summaries.value = listOf(StackSummary("a", "A", 0L, 1, 1, emptyList()))
+        val vm = viewModel()
+        val events = mutableListOf<HomeEvent>()
+        backgroundScope.launch(dispatcher) { vm.events.toList(events) }
+        backgroundScope.launch(dispatcher) { vm.stackPendingDeletion.collect {} }
+        vm.requestDeleteStack("a")
+
+        vm.confirmDeleteStack()
+
+        assertEquals(listOf("a"), repository.deletedStackIds)
+        assertEquals(listOf(HomeEvent.ShowMessage("Deleted \"A\"")), events)
+        assertNull(vm.stackPendingDeletion.value)
+    }
+
+    @Test
+    fun `pending delete survives recreation from SavedStateHandle`() = runTest {
+        val summary = StackSummary("a", "A", 0L, 1, 1, emptyList())
+        repository.summaries.value = listOf(summary)
+        val handle = SavedStateHandle()
+        viewModel(handle).requestDeleteStack("a")
+
+        val rebuilt = viewModel(handle)
+        backgroundScope.launch(dispatcher) { rebuilt.stackPendingDeletion.collect {} }
+
+        assertEquals(summary, rebuilt.stackPendingDeletion.value)
+    }
+
+    @Test
+    fun `singular counts read naturally`() {
+        assertEquals(
+            "\"B\", its 1 photo and 1 tag will be deleted. This cannot be undone.",
+            deleteStackMessage(StackSummary("b", "B", 0L, 1, 1, emptyList()))
+        )
+    }
 }

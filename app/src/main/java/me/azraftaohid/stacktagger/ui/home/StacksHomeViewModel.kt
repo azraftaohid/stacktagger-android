@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -49,6 +50,18 @@ class StacksHomeViewModel(
 
     val isCreateDialogOpen: StateFlow<Boolean> =
         savedStateHandle.getStateFlow(KEY_CREATE_DIALOG_OPEN, false)
+
+    /** The stack the delete confirmation dialog names, with its photo and tag counts. */
+    val stackPendingDeletion: StateFlow<StackSummary?> = combine(
+        repository.observeStackSummaries(),
+        savedStateHandle.getStateFlow<String?>(KEY_PENDING_DELETE_ID, null)
+    ) { summaries, pendingId ->
+        pendingId?.let { id -> summaries.find { it.id == id } }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = null
+    )
 
     private val importProgressState = MutableStateFlow<HomeImportProgress?>(null)
     val importProgress: StateFlow<HomeImportProgress?> = importProgressState.asStateFlow()
@@ -122,7 +135,18 @@ class StacksHomeViewModel(
         }
     }
 
-    fun deleteStack(stackId: String) {
+    /** Asks for confirmation before [stackId] is deleted; see [stackPendingDeletion]. */
+    fun requestDeleteStack(stackId: String) {
+        savedStateHandle[KEY_PENDING_DELETE_ID] = stackId
+    }
+
+    fun dismissDeleteStack() {
+        savedStateHandle[KEY_PENDING_DELETE_ID] = null
+    }
+
+    fun confirmDeleteStack() {
+        val stackId = savedStateHandle.get<String>(KEY_PENDING_DELETE_ID) ?: return
+        savedStateHandle[KEY_PENDING_DELETE_ID] = null
         viewModelScope.launch {
             val name = repository.observeStackSummaries().first()
                 .find { it.id == stackId }?.name ?: "Stack"
@@ -151,5 +175,6 @@ class StacksHomeViewModel(
         internal const val KEY_DRAFT_NAME = "home.draft.name"
         internal const val KEY_DRAFT_PREFIX = "home.draft.prefix"
         internal const val KEY_DRAFT_START_VALUE = "home.draft.startValue"
+        internal const val KEY_PENDING_DELETE_ID = "home.pendingDeleteStackId"
     }
 }
