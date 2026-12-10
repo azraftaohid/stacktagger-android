@@ -1,0 +1,139 @@
+package me.azraftaohid.stacktagger.ui
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import java.io.File
+import java.io.FileOutputStream
+import me.azraftaohid.stacktagger.MainActivity
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * UI smoke test of the core flow on the real app: create a stack from two photos, tag, switch
+ * photos (one shared counter), undo across photos, and delete the stack after confirming.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class WorkspaceSmokeTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun `create, tag, switch photo, undo across photos, delete`() {
+        // Create a stack: the New Stack dialog opens the Photo Picker, which returns two photos.
+        composeRule.onNodeWithTag("btn_empty_choose_photos").performClick()
+        composeRule.onNodeWithTag("btn_pick_gallery_images").performClick()
+        returnPickedPhotos(sourceJpeg("a.jpg"), sourceJpeg("b.jpg"))
+        waitForTag("filmstrip_image_2")
+
+        // Tap to tag photo 1.
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-01")
+
+        // Photo 2 continues the stack's one counter.
+        clickTag("filmstrip_image_2")
+        waitForTagGone("tag_item_bag-01")
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-02")
+        composeRule.onNodeWithText("Next: bag-03").assertIsDisplayed()
+
+        // Back on photo 1, undo removes bag-02 and shows photo 2, where it was.
+        clickTag("filmstrip_image_1")
+        waitForTag("tag_item_bag-01")
+        composeRule.onNodeWithTag("undo_button").performClick()
+        waitForText("Next: bag-02")
+        waitForTagGone("tag_item_bag-01")
+        clickTag("filmstrip_image_1")
+        waitForTag("tag_item_bag-01")
+
+        // Delete the stack from Home after confirming.
+        composeRule.onNodeWithTag("btn_workspace_back").performClick()
+        val deleteButton = SemanticsMatcher("delete stack button") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("delete_stack_") == true
+        }
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            composeRule.onAllNodes(deleteButton).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(deleteButton).performClick()
+        composeRule.onNodeWithTag("dialog_delete_stack").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_confirm_delete_stack").performClick()
+        waitForTag("btn_empty_choose_photos")
+    }
+
+    private fun returnPickedPhotos(vararg uris: Uri) {
+        val activity = shadowOf(composeRule.activity)
+        val request = checkNotNull(activity.nextStartedActivityForResult) { "Picker not opened" }
+        val clip = ClipData.newRawUri(null, uris.first())
+        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+        val result = Intent().apply { clipData = clip }
+        composeRule.runOnUiThread {
+            activity.receiveResult(request.intent, Activity.RESULT_OK, result)
+        }
+    }
+
+    private fun sourceJpeg(name: String): Uri {
+        val dir = File(composeRule.activity.cacheDir, "picked").apply { mkdirs() }
+        val file = File(dir, name)
+        val bitmap = Bitmap.createBitmap(120, 80, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.GRAY)
+        FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        return Uri.fromFile(file)
+    }
+
+    /** Clicks through semantics, so a snackbar over the node cannot take the touch. */
+    private fun clickTag(tag: String) {
+        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    private fun tapCanvasCenter() {
+        composeRule.onNodeWithTag("tagging_canvas_box").performTouchInput { click(center) }
+    }
+
+    private fun waitForTag(tag: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {
+        composeRule.onAllNodesWithTagCount(tag) > 0
+    }
+
+    private fun waitForTagGone(tag: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {
+        composeRule.onAllNodesWithTagCount(tag) == 0
+    }
+
+    private fun waitForText(text: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {
+        composeRule.onAllNodes(
+            SemanticsMatcher("text $text") { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+            }
+        ).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTagCount(
+        tag: String
+    ): Int = onAllNodes(
+        SemanticsMatcher("tag $tag") { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+    ).fetchSemanticsNodes().size
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 10_000L
+    }
+}

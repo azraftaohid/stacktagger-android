@@ -123,7 +123,7 @@ Manual: S0; process-death check from 4.2; release build shows no demo button on 
 - [x] **5.2 Split dialogs (§5).** One file per dialog in `ui/workspace/`: `TagInspectorDialog`, `RetroactiveDialogs`, `StackSettingsDialog`, `QuickCounterDialog`, `ExportBottomSheet` (drop unused `activeImageTitle`), `ConfigBottomSheet` (alphabetic floor in the counter UI). Drafts use `rememberSaveable`. Behaviour unchanged otherwise. *Exit:* phase gate commands; rotate with each dialog open → draft kept.
 - [x] **5.3 Canvas (§3.C3, §3.B2).** Measure each label once; read `zoomScale`/`panOffset` in `Modifier.offset {}`/`graphicsLayer {}`; `key(tag.id)`; `rememberSaveable` zoom/pan with an `Offset` `Saver`; `Locale.ROOT` zoom label. Gesture logic unchanged. *Exit:* phase gate commands; pinch-zoom, pan, tap-to-tag, drag a tag, rotate while zoomed.
 - [x] **5.4 Remove image [Q8] (§3.D2, §7 D3, D4).** `RemoveImageDialog`: names the photo and its tag count; offers "Re-number subsequent" / "Keep labels" / "Cancel" only when another image has later tags, else "Remove" / "Cancel"; disabled with a hint on the last image. ViewModel tests for the choice and pass-through. *Exit:* phase gate commands; run the three §3.D2 cases by hand.
-- [ ] **5.5 UI smoke test (§4.7).** Robolectric Compose test: create stack → tap to tag → switch photo (shared counter) → undo across photos → delete with confirmation, using the existing `testTag`s. *Exit:* phase gate commands.
+- [x] **5.5 UI smoke test (§4.7).** Robolectric Compose test: create stack → tap to tag → switch photo (shared counter) → undo across photos → delete with confirmation, using the existing `testTag`s. *Exit:* phase gate commands.
 
 **Exit Gate**
 ```bash
