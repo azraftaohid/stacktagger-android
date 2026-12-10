@@ -114,7 +114,7 @@ class WorkspaceViewModelTest {
 
         assertEquals(IMAGE_A, vm.uiState.value.activeImage?.id)
         assertEquals(
-            WorkspaceEvent.ShowMessage("Undid \"bag-t2\" on Photo A"),
+            WorkspaceEvent.ShowMessage("Undid “bag-t2” on Photo A"),
             events.single()
         )
     }
@@ -154,7 +154,7 @@ class WorkspaceViewModelTest {
     }
 
     @Test
-    fun `append reports all-failed and partial imports honestly`() = runTest {
+    fun `append reports all-failed, partial and full imports honestly`() = runTest {
         val vm = viewModel()
         val events = messagesOf(vm)
 
@@ -162,11 +162,17 @@ class WorkspaceViewModelTest {
         vm.appendPhotos(listOf("content://a", "content://b"))
         repository.appendResult = ImportResult(imported = 1, failed = 1)
         vm.appendPhotos(listOf("content://c", "content://d"))
+        repository.appendResult = ImportResult(imported = 1, failed = 0)
+        vm.appendPhotos(listOf("content://e"))
+        repository.appendResult = ImportResult(imported = 2, failed = 0)
+        vm.appendPhotos(listOf("content://f", "content://g"))
 
         assertEquals(
             listOf(
                 WorkspaceEvent.ShowMessage(WorkspaceViewModel.IMPORT_FAILED_MESSAGE),
-                WorkspaceEvent.ShowMessage("Added photos (1 imported, 1 failed)")
+                WorkspaceEvent.ShowMessage("Added photos (1 imported, 1 failed)"),
+                WorkspaceEvent.ShowMessage("Added 1 photo"),
+                WorkspaceEvent.ShowMessage("Added 2 photos")
             ),
             events
         )
@@ -395,7 +401,7 @@ class WorkspaceViewModelTest {
         )
         assertNull(vm.uiState.value.dialog)
         assertEquals(
-            WorkspaceEvent.ShowMessage("Removed \"Photo A\" & re-numbered"),
+            WorkspaceEvent.ShowMessage("Removed “Photo A” & re-numbered"),
             events.first()
         )
     }

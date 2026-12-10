@@ -122,7 +122,7 @@ class StacksHomeViewModelTest {
 
         assertEquals(
             listOf(
-                HomeEvent.ShowMessage("Created \"Bins\" (2 imported, 1 failed)"),
+                HomeEvent.ShowMessage("Created “Bins” (2 imported, 1 failed)"),
                 HomeEvent.OpenStack("s1")
             ),
             events
@@ -140,7 +140,7 @@ class StacksHomeViewModelTest {
 
         vm.createStackFromPhotos(listOf("content://1", "content://2", "content://3"))
 
-        assertEquals(HomeEvent.ShowMessage("Created \"Bins\" (3 photos)"), events.first())
+        assertEquals(HomeEvent.ShowMessage("Created “Bins” (3 photos)"), events.first())
     }
 
     @Test
@@ -174,7 +174,7 @@ class StacksHomeViewModelTest {
 
         vm.loadSampleStack()
 
-        assertEquals(listOf<String?>("Demo Stack #1"), repository.loadDemoStackCalls)
+        assertEquals(listOf<String?>("Sample Stack #1"), repository.loadDemoStackCalls)
         assertEquals(HomeEvent.OpenStack("demo"), events.last())
     }
 
@@ -206,7 +206,7 @@ class StacksHomeViewModelTest {
 
         assertEquals(summary, vm.stackPendingDeletion.value)
         assertEquals(
-            "\"Inventory\", its 2 photos and 17 tags will be deleted. This cannot be undone.",
+            "“Inventory”, its 2 photos and 17 tags will be deleted. This cannot be undone.",
             deleteStackMessage(summary)
         )
         assertTrue(repository.deletedStackIds.isEmpty())
@@ -238,7 +238,7 @@ class StacksHomeViewModelTest {
         vm.confirmDeleteStack()
 
         assertEquals(listOf("a"), repository.deletedStackIds)
-        assertEquals(listOf(HomeEvent.ShowMessage("Deleted \"A\"")), events)
+        assertEquals(listOf(HomeEvent.ShowMessage("Deleted “A”")), events)
         assertNull(vm.stackPendingDeletion.value)
     }
 
@@ -258,7 +258,7 @@ class StacksHomeViewModelTest {
     @Test
     fun `singular counts read naturally`() {
         assertEquals(
-            "\"B\", its 1 photo and 1 tag will be deleted. This cannot be undone.",
+            "“B”, its 1 photo and 1 tag will be deleted. This cannot be undone.",
             deleteStackMessage(StackSummary("b", "B", 0L, 1, 1, emptyList()))
         )
     }

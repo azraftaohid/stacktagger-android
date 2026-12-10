@@ -65,7 +65,7 @@ fun ExportBottomSheet(
                     modifier = Modifier.padding(vertical = 16.dp)
                 ) {
                     CircularProgressIndicator()
-                    Text("Rendering...")
+                    Text("Rendering…")
                 }
             } else {
                 Button(
@@ -111,6 +111,8 @@ fun ExportBottomSheet(
                 }
                 OutlinedButton(
                     onClick = onExportCsvSummary,
+                    // A report with no tags would be a header-only file.
+                    enabled = stack.tags.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("btn_export_csv_report")

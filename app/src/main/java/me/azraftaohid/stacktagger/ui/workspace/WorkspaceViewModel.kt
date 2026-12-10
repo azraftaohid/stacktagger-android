@@ -22,6 +22,7 @@ import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.countOf
 
 /**
  * The workspace of one stack. The stack comes from the `workspace/{stackId}` route argument and
@@ -89,7 +90,7 @@ class WorkspaceViewModel(
                 result.failed > 0 ->
                     "Added photos (${result.imported} imported, ${result.failed} failed)"
 
-                else -> "Added ${result.imported} photo(s)"
+                else -> "Added ${countOf(result.imported, "photo")}"
             }
             send(message)
         }
@@ -100,7 +101,7 @@ class WorkspaceViewModel(
         viewModelScope.launch {
             val added = repository.appendSamplePhoto(stackId) ?: return@launch
             selectImage(added.id)
-            send("Added ${added.title}")
+            send("Added “${added.title}”")
         }
     }
 
@@ -123,8 +124,8 @@ class WorkspaceViewModel(
             val switched = undone.imageId != state.activeImage?.id
             if (switched) selectImage(undone.imageId)
             val imageTitle = state.stack?.images?.find { it.id == undone.imageId }?.title
-            val where = if (switched) " on ${imageTitle ?: "Image"}" else ""
-            send("Undid \"${undone.label}\"$where")
+            val where = if (switched) " on ${imageTitle ?: "another photo"}" else ""
+            send("Undid “${undone.label}”$where")
         }
     }
 
@@ -138,7 +139,7 @@ class WorkspaceViewModel(
         viewModelScope.launch {
             repository.editTag(tagId, newLabel, newStyle)
             dismissDialog()
-            send("Updated \"$trimmed\"")
+            send("Updated “$trimmed”")
         }
     }
 
@@ -148,7 +149,7 @@ class WorkspaceViewModel(
             repository.deleteTag(stackId, tagId, renumberSubsequent)
             dismissDialog()
             val mode = if (renumberSubsequent) " & re-numbered" else ""
-            send("Deleted \"$label\"$mode")
+            send("Deleted “$label”$mode")
         }
     }
 
@@ -199,7 +200,7 @@ class WorkspaceViewModel(
             RetroactiveStylePreference.APPLY_TO_ALL_EXISTING -> {
                 val all = variations.map { it.first }.toSet()
                 applySequence(config, counter, all, null) { count ->
-                    "Updated $count existing tags & future sequence"
+                    "Updated ${countOf(count, "existing tag")} & future sequence"
                 }
             }
         }
@@ -220,7 +221,7 @@ class WorkspaceViewModel(
             newPreference = rememberedPreference(neverShowAgain, applyToExisting)
         ) { count ->
             if (applyToExisting && count > 0) {
-                "Updated $count existing tags & future sequence"
+                "Updated ${countOf(count, "existing tag")} & future sequence"
             } else {
                 "Sequence updated for future tags only"
             }
@@ -253,7 +254,7 @@ class WorkspaceViewModel(
                 newStyle,
                 applyToAll = true,
                 newPreference = null,
-                message = "Style applied to all $tagCount tags"
+                message = "Style applied to ${allTags(tagCount)}"
             )
         }
     }
@@ -267,7 +268,7 @@ class WorkspaceViewModel(
             applyToAll = applyToAll,
             newPreference = rememberedPreference(neverShowAgain, applyToAll),
             message = if (applyToAll) {
-                "Updated all $tagCount tags & future style"
+                "Updated ${allTags(tagCount)} & future style"
             } else {
                 "Style updated for future tags only"
             }
@@ -316,7 +317,7 @@ class WorkspaceViewModel(
                 neighbour?.let { selectImage(it.id) }
             }
             val mode = if (renumberSubsequent) " & re-numbered" else ""
-            send("Removed \"${prompt.image.title}\"$mode")
+            send("Removed “${prompt.image.title}”$mode")
         }
     }
 
@@ -335,8 +336,11 @@ class WorkspaceViewModel(
             }
             transient.update { it.copy(isBusyExporting = false, dialog = null) }
             when (result) {
-                is ExportResult.SavedToGallery -> send("Saved ${result.count} photo(s) to Gallery")
+                is ExportResult.SavedToGallery ->
+                    send("Saved ${countOf(result.count, "photo")} to Gallery")
+
                 is ExportResult.ReadyToShare -> eventChannel.send(WorkspaceEvent.Share(result))
+
                 is ExportResult.Failure -> send(result.message)
             }
         }
@@ -396,5 +400,8 @@ private fun rememberedPreference(neverShowAgain: Boolean, applyToExisting: Boole
     else -> RetroactiveStylePreference.APPLY_TO_NEW_ONLY
 }
 
+/** "all 3 tags", but "the 1 tag": never "all 1 tags". */
+private fun allTags(count: Int) = if (count == 1) "the 1 tag" else "all $count tags"
+
 private fun appendProgress(current: Int, total: Int) =
-    ImportProgressState(current, total, "Adding photo $current of $total...")
+    ImportProgressState(current, total, "Importing photo $current of $total…")

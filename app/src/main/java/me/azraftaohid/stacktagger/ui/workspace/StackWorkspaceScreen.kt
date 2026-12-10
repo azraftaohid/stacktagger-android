@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +59,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +73,7 @@ import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.ui.countOf
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,9 +137,12 @@ fun StackWorkspaceScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${stack.images.size} photos • ${stack.tags.size} tags",
+                            text = countOf(stack.images.size, "photo") + " • " +
+                                countOf(stack.tags.size, "tag"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -245,7 +254,8 @@ private fun NextTagControlStrip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                // The 48 dp counter touch targets set the row height; 2 dp keeps the strip slim.
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -258,7 +268,11 @@ private fun NextTagControlStrip(
                     shape = CircleShape,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable(onClick = onOpenQuickCounterDialog)
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Edit counter",
+                            onClick = onOpenQuickCounterDialog
+                        )
                         .testTag("next_tag_preview_chip")
                 ) {
                     Row(
@@ -273,41 +287,25 @@ private fun NextTagControlStrip(
                         )
                         Icon(
                             imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Edit Counter",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
                 }
 
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onDecrementCounter)
-                        .testTag("btn_counter_minus")
-                ) {
-                    Text(
-                        text = "−",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onIncrementCounter)
-                        .testTag("btn_counter_plus")
-                ) {
-                    Text(
-                        text = "+",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
+                CounterStepButton(
+                    symbol = "−",
+                    description = "Decrease counter",
+                    onClick = onDecrementCounter,
+                    modifier = Modifier.testTag("btn_counter_minus")
+                )
+                CounterStepButton(
+                    symbol = "+",
+                    description = "Increase counter",
+                    onClick = onIncrementCounter,
+                    modifier = Modifier.testTag("btn_counter_plus")
+                )
             }
 
             Surface(
@@ -315,7 +313,11 @@ private fun NextTagControlStrip(
                 shape = CircleShape,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClick = onOpenStyleTab)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = "Edit tag style",
+                        onClick = onOpenStyleTab
+                    )
                     .testTag("btn_quick_style_customizer")
             ) {
                 Row(
@@ -331,18 +333,51 @@ private fun NextTagControlStrip(
                     )
                     Icon(
                         imageVector = Icons.Outlined.Palette,
-                        contentDescription = "Tag Style",
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
                         text = "Style",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
+    }
+}
+
+/**
+ * A `−`/`+` counter button: the visible pill stays small, the touch target is 48 dp, and
+ * TalkBack reads [description] as a button instead of the bare symbol.
+ */
+@Composable
+private fun CounterStepButton(
+    symbol: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = CircleShape,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+    ) {
+        Text(
+            text = symbol,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier
+                .clearAndSetSemantics {}
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -367,9 +402,7 @@ private fun BottomImageFilmstrip(
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             LazyRow(
@@ -399,14 +432,21 @@ private fun BottomImageFilmstrip(
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .combinedClickable(
-                                    onClick = { onSelectImage(img.id) },
-                                    onLongClick = { menuImageId = img.id }
+                                    onLongClickLabel = "Photo actions",
+                                    onLongClick = { menuImageId = img.id },
+                                    onClick = { onSelectImage(img.id) }
                                 )
+                                // One announcement per thumbnail, e.g. "Photo 2, 3 tags"; the
+                                // image and both badges below add nothing of their own.
+                                .semantics {
+                                    contentDescription = "${img.title}, ${countOf(tagCount, "tag")}"
+                                    selected = isSelected
+                                }
                                 .testTag("filmstrip_image_${index + 1}")
                         ) {
                             AsyncImage(
                                 model = File(img.localPath),
-                                contentDescription = img.title,
+                                contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -428,7 +468,9 @@ private fun BottomImageFilmstrip(
                                     } else {
                                         Color.White
                                     },
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier
+                                        .clearAndSetSemantics {}
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
 
@@ -449,7 +491,9 @@ private fun BottomImageFilmstrip(
                                     } else {
                                         Color(0xFF9AA4B2)
                                     },
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier
+                                        .clearAndSetSemantics {}
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
@@ -546,7 +590,7 @@ private fun ImageActionsMenu(
         DropdownMenuItem(
             text = {
                 Column {
-                    Text("Remove photo")
+                    Text("Remove Photo")
                     if (!canRemove) {
                         Text(
                             text = "The last photo can't be removed. Delete the stack instead.",

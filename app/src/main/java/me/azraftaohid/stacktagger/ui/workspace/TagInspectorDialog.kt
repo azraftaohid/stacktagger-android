@@ -58,7 +58,7 @@ fun TagInspectorDialog(
     if (showDeleteConfirmStep && hasSubsequentTagsInStack) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmStep = false },
-            title = { Text("Delete \"${tag.label}\"?") },
+            title = { Text("Delete “${tag.label}”?") },
             text = {
                 Text("Update sequence numbers for subsequent tags or keep their current labels?")
             },
@@ -119,7 +119,7 @@ fun TagInspectorDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Delete tag"
+                        contentDescription = null
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Delete")

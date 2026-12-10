@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -136,7 +137,7 @@ class AndroidStackExporterTest {
             val first = exporter.shareImages(stack, targetImageId = null)
             val share = first as ExportResult.ReadyToShare
             assertEquals("image/jpeg", share.mimeType)
-            assertEquals("Share Tagged Images", share.chooserTitle)
+            assertEquals("Share Tagged Photos", share.chooserTitle)
             assertTrue(share.contentUris.single().startsWith("content://"))
             assertNull(ExifInterface(sharedFile(first)).getAttribute(ExifInterface.TAG_MAKE))
 
@@ -161,10 +162,35 @@ class AndroidStackExporterTest {
         }
 
     @Test
+    fun `gallery save with metadata on streams the EXIF copy and deletes the temp file`() =
+        runBlocking {
+            val stack = importedStack()
+            val resolver = context.contentResolver
+            val gallery = ByteArrayOutputStream()
+            shadowOf(resolver).registerOutputStreamSupplier(INSERTED) { gallery }
+            settings.update { it.copy(keepPhotoMetadata = true) }
+
+            val result = exporter.saveToGallery(stack, targetImageId = null)
+
+            assertEquals(ExportResult.SavedToGallery(1), result)
+            val exif = ExifInterface(ByteArrayInputStream(gallery.toByteArray()))
+            assertEquals("ExportMake", exif.getAttribute(ExifInterface.TAG_MAKE))
+            assertEquals(
+                ExifInterface.ORIENTATION_NORMAL,
+                exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, -1)
+            )
+            val update = shadowOf(resolver).updateStatements.single()
+            assertEquals(0, update.contentValues.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+            assertTrue(shadowOf(resolver).deletedUris.isEmpty())
+            val leftovers = File(context.cacheDir, "exports").listFiles().orEmpty()
+            assertTrue(leftovers.none { it.name.startsWith("gallery_tmp_") })
+        }
+
+    @Test
     fun `missing image yields a fixed failure message`() = runBlocking {
         val result = exporter.saveToGallery(importedStack(), targetImageId = "nope")
 
-        assertEquals(ExportResult.Failure("No images found to export."), result)
+        assertEquals(ExportResult.Failure("No photos found to export."), result)
     }
 
     @Test

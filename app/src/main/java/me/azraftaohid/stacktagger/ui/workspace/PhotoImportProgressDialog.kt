@@ -25,7 +25,7 @@ fun PhotoImportProgressDialog(progress: ImportProgressState) {
         onDismissRequest = { /* Non-dismissible while importing */ },
         title = {
             Text(
-                text = "Loading Photos",
+                text = "Importing Photos",
                 style = MaterialTheme.typography.titleLarge
             )
         },

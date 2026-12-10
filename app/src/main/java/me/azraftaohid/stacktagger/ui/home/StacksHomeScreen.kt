@@ -65,6 +65,7 @@ import java.util.Date
 import java.util.Locale
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.ui.countOf
 import me.azraftaohid.stacktagger.ui.workspace.PhotoImportProgressDialog
 
 /**
@@ -189,7 +190,7 @@ fun StacksHomeScreen(
                 icon = {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = stringResource(R.string.create_new_stack)
+                        contentDescription = null
                     )
                 },
                 text = { Text(stringResource(R.string.create_new_stack)) },
@@ -410,7 +411,7 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    stack.coverImagePaths.forEachIndexed { index, path ->
+                    stack.coverImagePaths.forEach { path ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -420,7 +421,8 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
                         ) {
                             AsyncImage(
                                 model = File(path),
-                                contentDescription = "Photo ${index + 1}",
+                                // Decorative: the card already announces its name and counts.
+                                contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -444,7 +446,7 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "${stack.imageCount} photos",
+                        text = countOf(stack.imageCount, "photo"),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -459,7 +461,7 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "${stack.tagCount} tags",
+                        text = countOf(stack.tagCount, "tag"),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.StackTagger" parent="android:Theme.DeviceDefault.NoActionBar" />
+    <!-- Light starting window; values-night/themes.xml supplies the dark one, so a cold start
+         matches the system theme that StackTaggerTheme follows. -->
+    <style name="Theme.StackTagger" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
 </resources>

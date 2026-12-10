@@ -1,14 +1,15 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -29,10 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
+import me.azraftaohid.stacktagger.ui.countOf
 
 @Composable
 fun RetroactiveStyleConfirmationDialog(
@@ -56,24 +60,12 @@ fun RetroactiveStyleConfirmationDialog(
                     text = stringResource(R.string.apply_style_changes_message),
                     style = MaterialTheme.typography.bodyMedium
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { neverShowAgain = !neverShowAgain }
-                        .padding(vertical = 2.dp)
-                        .testTag("checkbox_never_show_again")
-                ) {
-                    Checkbox(
-                        checked = neverShowAgain,
-                        onCheckedChange = { neverShowAgain = it }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.never_show_again_on_stack),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                CheckboxRow(
+                    checked = neverShowAgain,
+                    onCheckedChange = { neverShowAgain = it },
+                    text = stringResource(R.string.never_show_again_on_stack),
+                    modifier = Modifier.testTag("checkbox_never_show_again")
+                )
             }
         },
         confirmButton = {
@@ -168,60 +160,31 @@ fun RetroactiveSequenceConfirmationDialog(
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             pending.variations.forEachIndexed { idx, (variation, count) ->
-                                val isChecked = variation in selectedVariations
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            selectedVariations = if (isChecked) {
-                                                selectedVariations - variation
-                                            } else {
-                                                selectedVariations + variation
-                                            }
+                                CheckboxRow(
+                                    checked = variation in selectedVariations,
+                                    onCheckedChange = { checked ->
+                                        selectedVariations = if (checked) {
+                                            selectedVariations + variation
+                                        } else {
+                                            selectedVariations - variation
                                         }
-                                        .padding(vertical = 2.dp)
-                                        .testTag("checkbox_seq_variation_$idx")
-                                ) {
-                                    Checkbox(
-                                        checked = isChecked,
-                                        onCheckedChange = { checked ->
-                                            selectedVariations = if (checked) {
-                                                selectedVariations + variation
-                                            } else {
-                                                selectedVariations - variation
-                                            }
-                                        }
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${variation.samplePreview()} ($count tags)",
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
-                                }
+                                    },
+                                    text = "${variation.samplePreview()} " +
+                                        "(${countOf(count, "tag")})",
+                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.testTag("checkbox_seq_variation_$idx")
+                                )
                             }
                         }
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { neverShowAgain = !neverShowAgain }
-                        .padding(vertical = 2.dp)
-                        .testTag("checkbox_seq_never_show_again")
-                ) {
-                    Checkbox(
-                        checked = neverShowAgain,
-                        onCheckedChange = { neverShowAgain = it }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.never_show_again_on_stack),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                CheckboxRow(
+                    checked = neverShowAgain,
+                    onCheckedChange = { neverShowAgain = it },
+                    text = stringResource(R.string.never_show_again_on_stack),
+                    modifier = Modifier.testTag("checkbox_seq_never_show_again")
+                )
             }
         },
         confirmButton = {
@@ -254,6 +217,29 @@ fun RetroactiveSequenceConfirmationDialog(
             }
         }
     )
+}
+
+/** One checkbox option: the whole row is a single focus stop that TalkBack reads as a checkbox. */
+@Composable
+private fun CheckboxRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    text: String,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.bodyMedium
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            // The bare Checkbox (onCheckedChange = null) is 20 dp; the row keeps a 48 dp target.
+            .heightIn(min = 48.dp)
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = text, style = textStyle)
+    }
 }
 
 /** Saves the ticked variations as their indexes in [pending], so rotation keeps the selection. */

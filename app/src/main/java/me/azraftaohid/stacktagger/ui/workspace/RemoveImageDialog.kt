@@ -33,7 +33,7 @@ fun RemoveImageDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remove \"${prompt.image.title}\"?") },
+        title = { Text("Remove “${prompt.image.title}”?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = tagText, style = MaterialTheme.typography.bodyMedium)

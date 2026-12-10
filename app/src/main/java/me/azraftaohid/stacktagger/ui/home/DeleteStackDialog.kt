@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.ui.countOf
 
 /** Confirms deleting [stack], naming it with the photos and tags that go with it. */
 @Composable
@@ -17,7 +18,7 @@ fun DeleteStackDialog(stack: StackSummary, onConfirm: () -> Unit, onDismiss: () 
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Delete \"${stack.name}\"?",
+                text = "Delete “${stack.name}”?",
                 style = MaterialTheme.typography.headlineSmall
             )
         },
@@ -50,9 +51,9 @@ fun DeleteStackDialog(stack: StackSummary, onConfirm: () -> Unit, onDismiss: () 
     )
 }
 
-/** The dialog body, e.g. `"Inventory", its 2 photos and 17 tags will be deleted. ...`. */
+/** The dialog body, e.g. `“Inventory”, its 2 photos and 17 tags will be deleted. ...`. */
 fun deleteStackMessage(stack: StackSummary): String {
-    val photos = if (stack.imageCount == 1) "1 photo" else "${stack.imageCount} photos"
-    val tags = if (stack.tagCount == 1) "1 tag" else "${stack.tagCount} tags"
-    return "\"${stack.name}\", its $photos and $tags will be deleted. This cannot be undone."
+    val photos = countOf(stack.imageCount, "photo")
+    val tags = countOf(stack.tagCount, "tag")
+    return "“${stack.name}”, its $photos and $tags will be deleted. This cannot be undone."
 }

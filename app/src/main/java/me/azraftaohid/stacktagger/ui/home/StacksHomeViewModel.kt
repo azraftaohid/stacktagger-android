@@ -19,6 +19,7 @@ import me.azraftaohid.stacktagger.domain.model.ImportResult
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.countOf
 import me.azraftaohid.stacktagger.ui.workspace.ImportProgressState
 
 /** One-off events of the Home destination. */
@@ -97,7 +98,7 @@ class StacksHomeViewModel(
             importProgressState.value = ImportProgressState(
                 current = 1,
                 total = sourceUris.size,
-                label = "Importing photos for \"$name\"..."
+                label = "Importing photos for “$name”…"
             )
             val created = repository.createStack(
                 name = name,
@@ -112,7 +113,7 @@ class StacksHomeViewModel(
                     importProgressState.value = ImportProgressState(
                         current = current,
                         total = total,
-                        label = "Importing photo $current of $total..."
+                        label = "Importing photo $current of $total…"
                     )
                 }
             )
@@ -132,7 +133,7 @@ class StacksHomeViewModel(
         savedStateHandle[KEY_CREATE_DIALOG_OPEN] = false
         viewModelScope.launch {
             val count = repository.observeStackSummaries().first().size + 1
-            val stackId = repository.loadDemoStack(name = "Demo Stack #$count") ?: return@launch
+            val stackId = repository.loadDemoStack(name = "Sample Stack #$count") ?: return@launch
             eventChannel.send(HomeEvent.ShowMessage("Sample stack loaded"))
             eventChannel.send(HomeEvent.OpenStack(stackId))
         }
@@ -154,7 +155,7 @@ class StacksHomeViewModel(
             val name = repository.observeStackSummaries().first()
                 .find { it.id == stackId }?.name ?: "Stack"
             repository.deleteStack(stackId)
-            eventChannel.send(HomeEvent.ShowMessage("Deleted \"$name\""))
+            eventChannel.send(HomeEvent.ShowMessage("Deleted “$name”"))
         }
     }
 
@@ -162,9 +163,9 @@ class StacksHomeViewModel(
         val counts = if (result.failed > 0) {
             "${result.imported} imported, ${result.failed} failed"
         } else {
-            "${result.imported} photos"
+            countOf(result.imported, "photo")
         }
-        return "Created \"$name\" ($counts)"
+        return "Created “$name” ($counts)"
     }
 
     companion object {

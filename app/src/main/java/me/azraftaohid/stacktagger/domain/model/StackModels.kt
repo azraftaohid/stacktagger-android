@@ -67,7 +67,7 @@ data class StackImage(
     val displayOrder: Int,
     val intrinsicWidth: Int,
     val intrinsicHeight: Int,
-    val title: String = "Image ${displayOrder + 1}"
+    val title: String = "Photo ${displayOrder + 1}"
 )
 
 data class TagItem(

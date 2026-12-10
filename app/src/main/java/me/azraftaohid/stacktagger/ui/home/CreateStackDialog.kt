@@ -42,9 +42,13 @@ fun CreateStackDialog(
     onPickFromGallery: (name: String, prefix: String, startValue: Int) -> Unit,
     onCreateWithDemoImages: () -> Unit
 ) {
-    var stackName by rememberSaveable { mutableStateOf("Inventory") }
-    var prefix by rememberSaveable { mutableStateOf("bag-") }
-    var startValText by rememberSaveable { mutableStateOf("1") }
+    var stackName by rememberSaveable {
+        mutableStateOf(StacksHomeViewModel.DEFAULT_STACK_NAME)
+    }
+    var prefix by rememberSaveable { mutableStateOf(StacksHomeViewModel.DEFAULT_PREFIX) }
+    var startValText by rememberSaveable {
+        mutableStateOf(StacksHomeViewModel.DEFAULT_START_VALUE.toString())
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -95,7 +99,8 @@ fun CreateStackDialog(
             ) {
                 Button(
                     onClick = {
-                        val startNum = startValText.toIntOrNull() ?: 1
+                        val startNum = startValText.toIntOrNull()
+                            ?: StacksHomeViewModel.DEFAULT_START_VALUE
                         onPickFromGallery(stackName, prefix, startNum)
                     },
                     modifier = Modifier

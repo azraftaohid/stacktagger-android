@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -42,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -56,6 +58,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -197,16 +200,16 @@ fun ZoomableTaggingCanvas(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(10.dp)
+                .padding(5.dp)
         ) {
+            // The 38 dp circle sits centred in a 48 dp touch target (hence 5 dp, not 10 dp, above).
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .background(
-                        color = Color(0xAA111418),
-                        shape = CircleShape
-                    )
-                    .clickable { showGestureHint = !showGestureHint }
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .background(color = Color(0xAA111418))
+                    .clickable(role = Role.Button) { showGestureHint = !showGestureHint }
                     .padding(7.dp)
                     .testTag("btn_canvas_info_hint")
             ) {

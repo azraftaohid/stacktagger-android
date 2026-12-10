@@ -44,14 +44,14 @@ class AndroidStackExporter(
             val images = imagesToExport(stack, targetImageId)
             val keepMetadata = settingsRepository.settings.first().keepPhotoMetadata
             val saved = images.count { image ->
-                val fileName = "${safeName(stack.name)}_img${image.displayOrder + 1}_" +
+                val fileName = "${safeName(stack.name)}_photo${image.displayOrder + 1}_" +
                     "${System.currentTimeMillis()}.jpg"
                 saveOne(stack, image, fileName, keepMetadata)
             }
             when {
-                images.isEmpty() -> ExportResult.Failure("No images found to export.")
+                images.isEmpty() -> ExportResult.Failure("No photos found to export.")
                 saved > 0 -> ExportResult.SavedToGallery(saved)
-                else -> ExportResult.Failure("Could not save images to device gallery.")
+                else -> ExportResult.Failure("Could not save photos to the gallery.")
             }
         }
 
@@ -64,24 +64,24 @@ class AndroidStackExporter(
                 listFiles()?.forEach { it.delete() }
             }
             val uris = images.mapNotNull { image ->
-                val file = File(dir, "${safeName(stack.name)}_angle_${image.displayOrder + 1}.jpg")
+                val file = File(dir, "${safeName(stack.name)}_photo_${image.displayOrder + 1}.jpg")
                 val written = writeJpeg(stack, image, file, keepMetadata)
                 if (written) contentUriOf(file) else null
             }
             when {
-                images.isEmpty() -> ExportResult.Failure("No images available to share.")
+                images.isEmpty() -> ExportResult.Failure("No photos available to share.")
 
-                uris.isEmpty() -> ExportResult.Failure("Failed to render images for sharing.")
+                uris.isEmpty() -> ExportResult.Failure("Could not render photos for sharing.")
 
                 else -> ExportResult.ReadyToShare(
                     contentUris = uris,
                     mimeType = JPEG_MIME,
                     subject = if (uris.size == 1) {
-                        "${stack.name} - Tagged Image"
+                        "${stack.name} - Tagged Photo"
                     } else {
-                        "${stack.name} - ${uris.size} Tagged Images"
+                        "${stack.name} - ${uris.size} Tagged Photos"
                     },
-                    chooserTitle = "Share Tagged Images"
+                    chooserTitle = "Share Tagged Photos"
                 )
             }
         }
@@ -91,10 +91,12 @@ class AndroidStackExporter(
             val dir = exportDir.apply { mkdirs() }
             val file = File(dir, "${safeName(stack.name)}_tags_report.csv")
             file.writeText(CsvReportFormatter.format(stack), Charsets.UTF_8)
+            val tagCount = stack.tags.size
+            val tags = if (tagCount == 1) "1 tag" else "$tagCount tags"
             ExportResult.ReadyToShare(
                 contentUris = listOf(contentUriOf(file)),
                 mimeType = "text/csv",
-                subject = "${stack.name} - Tag Inventory CSV (${stack.tags.size} tags)",
+                subject = "${stack.name} - Tag Inventory CSV ($tags)",
                 chooserTitle = "Export Stack CSV Report"
             )
         } catch (e: IOException) {

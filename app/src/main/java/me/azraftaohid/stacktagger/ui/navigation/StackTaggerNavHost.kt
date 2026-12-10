@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -80,16 +82,26 @@ fun StackTaggerNavHost(
         if (uris.isNotEmpty()) photosToAppend = uris.map(Uri::toString)
     }
 
+    // Each destination's own Scaffold owns the system-bar insets, so the root applies none
+    // (applying them here too stacked a second navigation-bar inset on every screen). The
+    // snackbar is the root's only inset-aware content: it clears the navigation bar itself.
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding()
+            )
+        },
+        contentWindowInsets = WindowInsets(0)
     ) { rootPadding ->
+        // Zero: the root has no bars and no content insets.
         NavHost(
             navController = navController,
             startDestination = StackTaggerRoutes.HOME,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = rootPadding.calculateBottomPadding())
+                .padding(rootPadding)
         ) {
             composable(StackTaggerRoutes.HOME) {
                 val homeViewModel: StacksHomeViewModel = viewModel(factory = homeViewModelFactory)

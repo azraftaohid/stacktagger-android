@@ -1,14 +1,16 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -31,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
@@ -76,23 +79,13 @@ fun StackSettingsDialog(
                     style = MaterialTheme.typography.titleSmall
                 )
 
-                RetroactiveStylePreference.entries.forEach { pref ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedStylePref = pref }
-                            .padding(vertical = 1.dp)
-                            .testTag("radio_retro_pref_${pref.name}")
-                    ) {
-                        RadioButton(
+                Column(modifier = Modifier.selectableGroup()) {
+                    RetroactiveStylePreference.entries.forEach { pref ->
+                        PreferenceRadioRow(
+                            pref = pref,
                             selected = selectedStylePref == pref,
-                            onClick = { selectedStylePref = pref }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = pref.displayName,
-                            style = MaterialTheme.typography.bodyMedium
+                            onSelect = { selectedStylePref = pref },
+                            modifier = Modifier.testTag("radio_retro_pref_${pref.name}")
                         )
                     }
                 }
@@ -104,23 +97,13 @@ fun StackSettingsDialog(
                     style = MaterialTheme.typography.titleSmall
                 )
 
-                RetroactiveStylePreference.entries.forEach { pref ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedSequencePref = pref }
-                            .padding(vertical = 1.dp)
-                            .testTag("radio_retro_seq_pref_${pref.name}")
-                    ) {
-                        RadioButton(
+                Column(modifier = Modifier.selectableGroup()) {
+                    RetroactiveStylePreference.entries.forEach { pref ->
+                        PreferenceRadioRow(
+                            pref = pref,
                             selected = selectedSequencePref == pref,
-                            onClick = { selectedSequencePref = pref }
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = pref.displayName,
-                            style = MaterialTheme.typography.bodyMedium
+                            onSelect = { selectedSequencePref = pref },
+                            modifier = Modifier.testTag("radio_retro_seq_pref_${pref.name}")
                         )
                     }
                 }
@@ -139,7 +122,7 @@ fun StackSettingsDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "Clear all tags"
+                                contentDescription = null
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Clear All Tags")
@@ -176,4 +159,29 @@ fun StackSettingsDialog(
             }
         }
     )
+}
+
+/** One radio option: the whole row is a single focus stop that TalkBack reads as a radio button. */
+@Composable
+private fun PreferenceRadioRow(
+    pref: RetroactiveStylePreference,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            // The bare RadioButton (onClick = null) is 20 dp; the row keeps a 48 dp target.
+            .heightIn(min = 48.dp)
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = pref.displayName,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
 }
