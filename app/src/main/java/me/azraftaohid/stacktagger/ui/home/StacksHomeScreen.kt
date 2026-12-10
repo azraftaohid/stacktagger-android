@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -76,6 +77,7 @@ fun StacksHomeRoute(
     viewModel: StacksHomeViewModel,
     onOpenStack: (stackId: String) -> Unit,
     onPickPhotosForNewStack: () -> Unit,
+    onOpenSettings: () -> Unit,
     showMessage: (String) -> Unit
 ) {
     val stacks by viewModel.stacks.collectAsStateWithLifecycle()
@@ -101,7 +103,8 @@ fun StacksHomeRoute(
         onOpenStack = onOpenStack,
         onOpenNewStackDialog = viewModel::openCreateDialog,
         onCreateDemoStack = viewModel::loadSampleStack,
-        onDeleteStack = viewModel::requestDeleteStack
+        onDeleteStack = viewModel::requestDeleteStack,
+        onOpenSettings = onOpenSettings
     )
 
     stackPendingDeletion?.let { stack ->
@@ -136,6 +139,7 @@ fun StacksHomeScreen(
     onOpenNewStackDialog: () -> Unit,
     onCreateDemoStack: () -> Unit,
     onDeleteStack: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -165,6 +169,14 @@ fun StacksHomeScreen(
                             text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge
                         )
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("btn_open_settings")
+                    ) {
+                        Icon(imageVector = Icons.Outlined.Settings, contentDescription = "Settings")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

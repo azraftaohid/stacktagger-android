@@ -139,7 +139,7 @@ Manual: S0 plus the 5.1 process-death check and the 5.4 cases.
 **Scope:** new `ui/settings/{SettingsScreen,SettingsViewModel}.kt`, `StackTaggerNavHost.kt` (`settings` route), `ui/home/StacksHomeScreen.kt` (settings action), `AppContainer.kt`. **Untouched:** data layer, workspace.
 
 **Checklist**
-- [ ] **6.1 Settings screen (§3.G, [Q6], [Q7], §7 D6).** `SettingsViewModel` over `SettingsRepository`; toggle "Keep photo metadata on export" (default off); import size 2048 / 3072 / 4096 (default 3072, applies to future imports). Reached from a Home action. JVM tests with a fake repository. *Exit:* phase gate commands; toggle metadata on → exported JPEG has EXIF (`exiftool`/Photos details), off → none, including photos imported before the change; set 2048 → next import's file is ≤2048 px.
+- [x] **6.1 Settings screen (§3.G, [Q6], [Q7], §7 D6).** `SettingsViewModel` over `SettingsRepository`; toggle "Keep photo metadata on export" (default off); import size 2048 / 3072 / 4096 (default 3072, applies to future imports). Reached from a Home action. JVM tests with a fake repository. *Exit:* phase gate commands; toggle metadata on → exported JPEG has EXIF (`exiftool`/Photos details), off → none, including photos imported before the change; set 2048 → next import's file is ≤2048 px.
 
 **Exit Gate**
 ```bash

@@ -16,7 +16,8 @@ class MainActivity : ComponentActivity() {
             StackTaggerTheme {
                 StackTaggerNavHost(
                     homeViewModelFactory = container.stacksHomeViewModelFactory,
-                    workspaceViewModelFactory = container.workspaceViewModelFactory
+                    workspaceViewModelFactory = container.workspaceViewModelFactory,
+                    settingsViewModelFactory = container.settingsViewModelFactory
                 )
             }
         }

@@ -29,6 +29,8 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import me.azraftaohid.stacktagger.ui.home.StacksHomeRoute
 import me.azraftaohid.stacktagger.ui.home.StacksHomeViewModel
+import me.azraftaohid.stacktagger.ui.settings.SettingsRoute
+import me.azraftaohid.stacktagger.ui.settings.SettingsViewModel
 import me.azraftaohid.stacktagger.ui.workspace.WorkspaceRoute
 import me.azraftaohid.stacktagger.ui.workspace.WorkspaceViewModel
 
@@ -37,6 +39,7 @@ private object StackTaggerRoutes {
     const val HOME = "home"
     const val STACK_ID_ARG = WorkspaceViewModel.KEY_STACK_ID
     const val WORKSPACE = "workspace/{$STACK_ID_ARG}"
+    const val SETTINGS = "settings"
 
     fun workspace(stackId: String): String = "workspace/$stackId"
 }
@@ -52,6 +55,7 @@ private object StackTaggerRoutes {
 fun StackTaggerNavHost(
     homeViewModelFactory: ViewModelProvider.Factory,
     workspaceViewModelFactory: ViewModelProvider.Factory,
+    settingsViewModelFactory: ViewModelProvider.Factory,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -103,6 +107,11 @@ fun StackTaggerNavHost(
                         }
                     },
                     onPickPhotosForNewStack = { newStackPicker.launch(imageOnlyRequest()) },
+                    onOpenSettings = {
+                        navController.navigate(StackTaggerRoutes.SETTINGS) {
+                            launchSingleTop = true
+                        }
+                    },
                     showMessage = showMessage
                 )
             }
@@ -127,6 +136,16 @@ fun StackTaggerNavHost(
                     },
                     onPickPhotosToAppend = { appendPicker.launch(imageOnlyRequest()) },
                     showMessage = showMessage
+                )
+            }
+            composable(StackTaggerRoutes.SETTINGS) {
+                val settingsViewModel: SettingsViewModel =
+                    viewModel(factory = settingsViewModelFactory)
+                SettingsRoute(
+                    viewModel = settingsViewModel,
+                    onBack = {
+                        navController.popBackStack(StackTaggerRoutes.HOME, inclusive = false)
+                    }
                 )
             }
         }
