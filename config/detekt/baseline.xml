@@ -1,9 +1,0 @@
-<?xml version="1.0" ?>
-<SmellBaseline>
-  <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>ComplexCondition:ZoomableTaggingCanvas.kt$viewportWidth &lt;= 0f || viewportHeight &lt;= 0f || imageWidth &lt;= 0f || imageHeight &lt;= 0f</ID>
-    <ID>CyclomaticComplexMethod:ZoomableTaggingCanvas.kt$@Composable fun ZoomableTaggingCanvas( activeImage: StackImage, tags: List&lt;TagItem&gt;, onPlaceTagAtNormalized: (Float, Float) -&gt; Unit, onTagClicked: (TagItem) -&gt; Unit, onTagMoved: (String, Float, Float) -&gt; Unit, modifier: Modifier = Modifier )</ID>
-    <ID>LongMethod:ExampleRobolectricTest.kt$ExampleRobolectricTest$@Test fun `selective sequence format variation update modifies only checked variations`()</ID>
-  </CurrentIssues>
-</SmellBaseline>

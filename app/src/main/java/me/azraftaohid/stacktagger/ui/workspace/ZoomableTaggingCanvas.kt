@@ -48,6 +48,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -118,89 +121,18 @@ fun ZoomableTaggingCanvas(
             .onSizeChanged { viewportSize = it }
             .testTag("tagging_canvas_box")
             .pointerInput(activeImage.id) {
-                // Refinement 2: Unified awaitEachGesture loop that tracks maxPointers and touchSlop
-                // so a 2-finger pinch-zoom never misfires as a single-tap tag drop.
-                val touchSlop = viewConfiguration.touchSlop
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = true)
-                    val downPos = down.position
-                    var maxPointers = 1
-                    var totalCentroidMove = 0f
-                    var isTransforming = false
-
-                    do {
-                        val event = awaitPointerEvent()
-                        val activePointers = event.changes.count { it.pressed }
-                        if (activePointers > maxPointers) {
-                            maxPointers = activePointers
-                        }
-
-                        // If any child overlay (e.g. a Tag badge drag) consumed the event, abort canvas gesture
-                        if (event.changes.any { it.isConsumed }) {
-                            maxPointers = 99
-                            break
-                        }
-
-                        if (activePointers >= 2) {
-                            val zoomChange = event.calculateZoom()
-                            val panChange = event.calculatePan()
-                            val centroid = event.calculateCentroid(useCurrent = false)
-                            if (zoomChange != 1f || panChange != Offset.Zero) {
-                                isTransforming = true
-                                val oldScale = zoomScale
-                                val newScale = (oldScale * zoomChange).coerceIn(1f, 5f)
-                                val actualZoomRatio = newScale / oldScale
-                                val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-
-                                // Zoom around pinch centroid while keeping TransformOrigin.Center math consistent
-                                val centroidFromCenter = centroid - viewportCenter
-                                val updatedPan = (panOffset + panChange) * actualZoomRatio +
-                                    centroidFromCenter * (1f - actualZoomRatio)
-
-                                zoomScale = newScale
-                                panOffset = clampPanOffset(updatedPan, newScale, size)
-                            }
-                            event.changes.forEach {
-                                if (it.positionChanged()) it.consume()
-                            }
-                        } else if (activePointers == 1 && maxPointers == 1) {
-                            val change = event.changes.firstOrNull()
-                            if (change != null) {
-                                val distFromDown = (change.position - downPos).getDistance()
-                                totalCentroidMove = max(totalCentroidMove, distFromDown)
-                                if (zoomScale > 1.01f && totalCentroidMove > touchSlop) {
-                                    isTransforming = true
-                                    val panDelta = event.calculatePan()
-                                    panOffset =
-                                        clampPanOffset(panOffset + panDelta, zoomScale, size)
-                                    if (change.positionChanged()) {
-                                        change.consume()
-                                    }
-                                }
-                            }
-                        }
-                    } while (event.changes.any { it.pressed })
-
-                    // Place tag ONLY if strictly 1 pointer, never transformed, and moved less than touchSlop
-                    if (maxPointers == 1 && !isTransforming && totalCentroidMove < touchSlop) {
-                        val rect = currentImageRect
-                        if (rect.width > 1f && rect.height > 1f) {
-                            val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-                            val unzoomedX =
-                                (downPos.x - viewportCenter.x - panOffset.x) / zoomScale +
-                                    viewportCenter.x
-                            val unzoomedY =
-                                (downPos.y - viewportCenter.y - panOffset.y) / zoomScale +
-                                    viewportCenter.y
-
-                            if (rect.contains(Offset(unzoomedX, unzoomedY))) {
-                                val normX = ((unzoomedX - rect.left) / rect.width).coerceIn(0f, 1f)
-                                val normY = ((unzoomedY - rect.top) / rect.height).coerceIn(0f, 1f)
-                                currentOnPlaceTag(normX, normY)
-                            }
-                        }
+                detectCanvasGestures(
+                    zoomScale = { zoomScale },
+                    panOffset = { panOffset },
+                    onTransform = { newScale, newPan ->
+                        zoomScale = newScale
+                        panOffset = newPan
+                    },
+                    onTap = { downPos ->
+                        tapToNormalized(downPos, size, panOffset, zoomScale, currentImageRect)
+                            ?.let { currentOnPlaceTag(it.x, it.y) }
                     }
-                }
+                )
             }
     ) {
         // 1. Rendered Source Image with Zoom & Pan applied around TransformOrigin.Center
@@ -223,114 +155,18 @@ fun ZoomableTaggingCanvas(
         if (imageRect.width > 1f && imageRect.height > 1f) {
             for (tag in tags) {
                 key(tag.id) {
-                    val metrics = remember(imageRect.width, imageRect.height, tag.style) {
-                        TagMetricsCalculator.compute(
-                            imageWidthPx = imageRect.width,
-                            imageHeightPx = imageRect.height,
-                            style = tag.style
-                        )
-                    }
-                    val measured = rememberMeasuredTag(tag.label, tag.style, metrics)
-                    // Refinement 6: PIN_MARKER anchors its bottom tip at the tag point; all other
-                    // shapes center on it. The zoom scale below keeps that point fixed.
-                    val isPin = tag.style.shapeStyle == TagShapeStyle.PIN_MARKER
-                    val currentTag by rememberUpdatedState(tag)
-
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                val norm = transientDragNormalized[tag.id]
-                                    ?: Offset(tag.normalizedX, tag.normalizedY)
-                                val center =
-                                    Offset(viewportSize.width / 2f, viewportSize.height / 2f)
-                                // normalized (0..1) -> unzoomed imageRect -> zoomed screen anchor
-                                val anchorX = (
-                                    imageRect.left + norm.x * imageRect.width -
-                                        center.x
-                                    ) * zoomScale + center.x + panOffset.x
-                                val anchorY = (
-                                    imageRect.top + norm.y * imageRect.height -
-                                        center.y
-                                    ) * zoomScale + center.y + panOffset.y
-                                val topLeftY = if (isPin) {
-                                    anchorY - measured.totalHeightPx
-                                } else {
-                                    anchorY - measured.badgeHeightPx / 2f
-                                }
-                                IntOffset(
-                                    x = (anchorX - measured.badgeWidthPx / 2f).roundToInt(),
-                                    y = topLeftY.roundToInt()
-                                )
-                            }
-                            .graphicsLayer {
-                                // Gently grow badges (1.0x..1.22x) so zooming into dense
-                                // clusters separates tags.
-                                val badgeScale = badgeZoomMultiplier(zoomScale)
-                                scaleX = badgeScale
-                                scaleY = badgeScale
-                                transformOrigin = if (isPin) {
-                                    TransformOrigin(0.5f, 1f)
-                                } else {
-                                    TransformOrigin.Center
-                                }
-                            }
-                            .testTag("tag_item_${tag.label}")
-                            .pointerInput(tag.id) {
-                                detectTapGestures(
-                                    onTap = {
-                                        onTagClicked(currentTag)
-                                    }
-                                )
-                            }
-                            .pointerInput(tag.id) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        draggingTagId = currentTag.id
-                                        transientDragNormalized[currentTag.id] = Offset(
-                                            currentTag.normalizedX,
-                                            currentTag.normalizedY
-                                        )
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        val rect = currentImageRect
-                                        if (rect.width > 1f && rect.height > 1f) {
-                                            val prev = transientDragNormalized[currentTag.id]
-                                                ?: Offset(
-                                                    currentTag.normalizedX,
-                                                    currentTag.normalizedY
-                                                )
-                                            val deltaNormX =
-                                                dragAmount.x / (rect.width * zoomScale)
-                                            val deltaNormY =
-                                                dragAmount.y / (rect.height * zoomScale)
-                                            transientDragNormalized[currentTag.id] = Offset(
-                                                x = (prev.x + deltaNormX).coerceIn(0f, 1f),
-                                                y = (prev.y + deltaNormY).coerceIn(0f, 1f)
-                                            )
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        val finalNorm = transientDragNormalized[currentTag.id]
-                                        draggingTagId = null
-                                        if (finalNorm != null) {
-                                            onTagMoved(currentTag.id, finalNorm.x, finalNorm.y)
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        transientDragNormalized.remove(currentTag.id)
-                                        draggingTagId = null
-                                    }
-                                )
-                            }
-                    ) {
-                        TagBadgeVisual(
-                            measured = measured,
-                            style = tag.style,
-                            metrics = metrics,
-                            isBeingDragged = (draggingTagId == tag.id)
-                        )
-                    }
+                    CanvasTag(
+                        tag = tag,
+                        imageRect = imageRect,
+                        viewportSize = { viewportSize },
+                        zoomScale = { zoomScale },
+                        panOffset = { panOffset },
+                        transientDragNormalized = transientDragNormalized,
+                        isBeingDragged = draggingTagId == tag.id,
+                        onDraggingTagChanged = { draggingTagId = it },
+                        onTagClicked = onTagClicked,
+                        onTagMoved = onTagMoved
+                    )
                 }
             }
         }
@@ -406,13 +242,268 @@ fun ZoomableTaggingCanvas(
     }
 }
 
+/**
+ * One tag badge on the canvas. Zoom, pan and viewport size are read only inside the
+ * offset/graphicsLayer lambdas, so a pinch or pan re-places the badge without recomposing it.
+ */
+@Composable
+private fun CanvasTag(
+    tag: TagItem,
+    imageRect: Rect,
+    viewportSize: () -> IntSize,
+    zoomScale: () -> Float,
+    panOffset: () -> Offset,
+    transientDragNormalized: MutableMap<String, Offset>,
+    isBeingDragged: Boolean,
+    onDraggingTagChanged: (String?) -> Unit,
+    onTagClicked: (TagItem) -> Unit,
+    onTagMoved: (String, Float, Float) -> Unit
+) {
+    val metrics = remember(imageRect.width, imageRect.height, tag.style) {
+        TagMetricsCalculator.compute(
+            imageWidthPx = imageRect.width,
+            imageHeightPx = imageRect.height,
+            style = tag.style
+        )
+    }
+    val measured = rememberMeasuredTag(tag.label, tag.style, metrics)
+    // Refinement 6: PIN_MARKER anchors its bottom tip at the tag point; all other
+    // shapes center on it. The zoom scale below keeps that point fixed.
+    val isPin = tag.style.shapeStyle == TagShapeStyle.PIN_MARKER
+    val currentTag by rememberUpdatedState(tag)
+    val currentImageRect by rememberUpdatedState(imageRect)
+
+    Box(
+        modifier = Modifier
+            .offset {
+                val norm = transientDragNormalized[tag.id]
+                    ?: Offset(tag.normalizedX, tag.normalizedY)
+                val size = viewportSize()
+                val zoom = zoomScale()
+                val pan = panOffset()
+                val center = Offset(size.width / 2f, size.height / 2f)
+                // normalized (0..1) -> unzoomed imageRect -> zoomed screen anchor
+                val anchorX = (
+                    imageRect.left + norm.x * imageRect.width -
+                        center.x
+                    ) * zoom + center.x + pan.x
+                val anchorY = (
+                    imageRect.top + norm.y * imageRect.height -
+                        center.y
+                    ) * zoom + center.y + pan.y
+                val topLeftY = if (isPin) {
+                    anchorY - measured.totalHeightPx
+                } else {
+                    anchorY - measured.badgeHeightPx / 2f
+                }
+                IntOffset(
+                    x = (anchorX - measured.badgeWidthPx / 2f).roundToInt(),
+                    y = topLeftY.roundToInt()
+                )
+            }
+            .graphicsLayer {
+                // Gently grow badges (1.0x..1.22x) so zooming into dense
+                // clusters separates tags.
+                val badgeScale = badgeZoomMultiplier(zoomScale())
+                scaleX = badgeScale
+                scaleY = badgeScale
+                transformOrigin = if (isPin) {
+                    TransformOrigin(0.5f, 1f)
+                } else {
+                    TransformOrigin.Center
+                }
+            }
+            .testTag("tag_item_${tag.label}")
+            .pointerInput(tag.id) {
+                detectTapGestures(
+                    onTap = {
+                        onTagClicked(currentTag)
+                    }
+                )
+            }
+            .pointerInput(tag.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        onDraggingTagChanged(currentTag.id)
+                        transientDragNormalized[currentTag.id] = Offset(
+                            currentTag.normalizedX,
+                            currentTag.normalizedY
+                        )
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        val rect = currentImageRect
+                        if (rect.width > 1f && rect.height > 1f) {
+                            val prev = transientDragNormalized[currentTag.id]
+                                ?: Offset(
+                                    currentTag.normalizedX,
+                                    currentTag.normalizedY
+                                )
+                            val zoom = zoomScale()
+                            val deltaNormX = dragAmount.x / (rect.width * zoom)
+                            val deltaNormY = dragAmount.y / (rect.height * zoom)
+                            transientDragNormalized[currentTag.id] = Offset(
+                                x = (prev.x + deltaNormX).coerceIn(0f, 1f),
+                                y = (prev.y + deltaNormY).coerceIn(0f, 1f)
+                            )
+                        }
+                    },
+                    onDragEnd = {
+                        val finalNorm = transientDragNormalized[currentTag.id]
+                        onDraggingTagChanged(null)
+                        if (finalNorm != null) {
+                            onTagMoved(currentTag.id, finalNorm.x, finalNorm.y)
+                        }
+                    },
+                    onDragCancel = {
+                        transientDragNormalized.remove(currentTag.id)
+                        onDraggingTagChanged(null)
+                    }
+                )
+            }
+    ) {
+        TagBadgeVisual(
+            measured = measured,
+            style = tag.style,
+            metrics = metrics,
+            isBeingDragged = isBeingDragged
+        )
+    }
+}
+
+/**
+ * Canvas gesture loop. Refinement 2: one awaitEachGesture loop tracks maxPointers and
+ * touchSlop so a 2-finger pinch-zoom never misfires as a single-tap tag drop. [onTap] gets
+ * the down position of a gesture that stayed a single, unmoved pointer.
+ */
+private suspend fun PointerInputScope.detectCanvasGestures(
+    zoomScale: () -> Float,
+    panOffset: () -> Offset,
+    onTransform: (newScale: Float, newPan: Offset) -> Unit,
+    onTap: (Offset) -> Unit
+) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val downPos = down.position
+        var maxPointers = 1
+        var totalCentroidMove = 0f
+        var isTransforming = false
+
+        do {
+            val event = awaitPointerEvent()
+            val activePointers = event.changes.count { it.pressed }
+            maxPointers = max(maxPointers, activePointers)
+
+            // If any child overlay (e.g. a Tag badge drag) consumed the event, abort canvas gesture
+            if (event.changes.any { it.isConsumed }) {
+                maxPointers = 99
+                break
+            }
+
+            if (activePointers >= 2) {
+                if (handlePinch(event, zoomScale(), panOffset(), onTransform)) {
+                    isTransforming = true
+                }
+            } else if (activePointers == 1 && maxPointers == 1) {
+                val change = event.changes.firstOrNull()
+                if (change != null) {
+                    val distFromDown = (change.position - downPos).getDistance()
+                    totalCentroidMove = max(totalCentroidMove, distFromDown)
+                    val panned = totalCentroidMove > touchSlop &&
+                        handleSingleFingerPan(event, change, zoomScale(), panOffset(), onTransform)
+                    if (panned) {
+                        isTransforming = true
+                    }
+                }
+            }
+        } while (event.changes.any { it.pressed })
+
+        // Place tag ONLY if strictly 1 pointer, never transformed, and moved less than touchSlop
+        if (maxPointers == 1 && !isTransforming && totalCentroidMove < touchSlop) {
+            onTap(downPos)
+        }
+    }
+}
+
+/**
+ * Applies a multi-pointer pinch/pan step and consumes every moved change. Returns true when
+ * the event changed zoom or pan.
+ */
+private fun PointerInputScope.handlePinch(
+    event: PointerEvent,
+    oldScale: Float,
+    oldPan: Offset,
+    onTransform: (newScale: Float, newPan: Offset) -> Unit
+): Boolean {
+    val zoomChange = event.calculateZoom()
+    val panChange = event.calculatePan()
+    val transformed = zoomChange != 1f || panChange != Offset.Zero
+    if (transformed) {
+        val centroid = event.calculateCentroid(useCurrent = false)
+        val newScale = (oldScale * zoomChange).coerceIn(1f, 5f)
+        val actualZoomRatio = newScale / oldScale
+        val viewportCenter = Offset(size.width / 2f, size.height / 2f)
+
+        // Zoom around pinch centroid while keeping TransformOrigin.Center math consistent
+        val centroidFromCenter = centroid - viewportCenter
+        val updatedPan = (oldPan + panChange) * actualZoomRatio +
+            centroidFromCenter * (1f - actualZoomRatio)
+
+        onTransform(newScale, clampPanOffset(updatedPan, newScale, size))
+    }
+    event.changes.forEach {
+        if (it.positionChanged()) it.consume()
+    }
+    return transformed
+}
+
+/** Pans with one finger while zoomed in; returns true when it panned. */
+private fun PointerInputScope.handleSingleFingerPan(
+    event: PointerEvent,
+    change: PointerInputChange,
+    zoom: Float,
+    pan: Offset,
+    onTransform: (newScale: Float, newPan: Offset) -> Unit
+): Boolean {
+    if (zoom <= 1.01f) return false
+    val panDelta = event.calculatePan()
+    onTransform(zoom, clampPanOffset(pan + panDelta, zoom, size))
+    if (change.positionChanged()) {
+        change.consume()
+    }
+    return true
+}
+
+/**
+ * Maps a tap at [downPos] on the zoomed/panned viewport back to normalized (0..1) image
+ * coordinates, or null when the tap falls outside the image or the image has no size yet.
+ */
+private fun tapToNormalized(
+    downPos: Offset,
+    viewportSize: IntSize,
+    panOffset: Offset,
+    zoomScale: Float,
+    rect: Rect
+): Offset? {
+    val viewportCenter = Offset(viewportSize.width / 2f, viewportSize.height / 2f)
+    val unzoomedX = (downPos.x - viewportCenter.x - panOffset.x) / zoomScale + viewportCenter.x
+    val unzoomedY = (downPos.y - viewportCenter.y - panOffset.y) / zoomScale + viewportCenter.y
+    val hasSize = rect.width > 1f && rect.height > 1f
+    if (!hasSize || !rect.contains(Offset(unzoomedX, unzoomedY))) return null
+    return Offset(
+        x = ((unzoomedX - rect.left) / rect.width).coerceIn(0f, 1f),
+        y = ((unzoomedY - rect.top) / rect.height).coerceIn(0f, 1f)
+    )
+}
+
 private fun calculateAspectFitRect(
     viewportWidth: Float,
     viewportHeight: Float,
     imageWidth: Float,
     imageHeight: Float
 ): Rect {
-    if (viewportWidth <= 0f || viewportHeight <= 0f || imageWidth <= 0f || imageHeight <= 0f) {
+    if (listOf(viewportWidth, viewportHeight, imageWidth, imageHeight).any { it <= 0f }) {
         return Rect.Zero
     }
     val scale = min(viewportWidth / imageWidth, viewportHeight / imageHeight)

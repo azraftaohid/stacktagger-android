@@ -113,38 +113,8 @@ class ExampleRobolectricTest {
                 listOf(StackImageEntity("img1", "s2", "stacks/s/1.jpg", 0, 1000, 800, "Angle 1"))
             )
 
-            dao.insertTag(
-                TagItemEntity(
-                    "t1",
-                    "img1",
-                    "s2",
-                    "bag-01",
-                    1,
-                    0.1f,
-                    0.1f,
-                    style,
-                    bagConfig,
-                    false,
-                    101L,
-                    1L
-                )
-            )
-            dao.insertTag(
-                TagItemEntity(
-                    "t2",
-                    "img1",
-                    "s2",
-                    "box-B",
-                    2,
-                    0.2f,
-                    0.2f,
-                    style,
-                    boxConfig,
-                    false,
-                    102L,
-                    2L
-                )
-            )
+            dao.insertTag(variationTag("t1", "bag-01", 1, 0.1f, bagConfig))
+            dao.insertTag(variationTag("t2", "box-B", 2, 0.2f, boxConfig))
 
             val newConfig = IncrementConfig(
                 prefix = "item_",
@@ -177,4 +147,25 @@ class ExampleRobolectricTest {
 
             db.close()
         }
+
+    private fun variationTag(
+        id: String,
+        label: String,
+        sequence: Int,
+        position: Float,
+        config: IncrementConfig
+    ) = TagItemEntity(
+        id,
+        "img1",
+        "s2",
+        label,
+        sequence,
+        position,
+        position,
+        TagStyle(),
+        config,
+        false,
+        100L + sequence,
+        sequence.toLong()
+    )
 }
