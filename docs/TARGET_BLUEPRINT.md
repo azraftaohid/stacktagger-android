@@ -157,7 +157,7 @@ Each item points to an audit finding (§ numbers refer to `AUDIT_REPORT.md`) or 
    - The CSV is unaffected (no EXIF columns).
    - Known limitation: XMP and maker notes do not survive the re-encode at import.
    - Privacy note: because metadata is retained internally, the **future** in-app full transfer **[Q5]** MUST apply the same `keepPhotoMetadata` filter when it writes photos out, or explicitly state that it carries metadata.
-9. **Release build.** Use `isMinifyEnabled = true` and `isShrinkResources = true`. `proguard-rules.pro` stays empty unless a release smoke test fails, because the libraries' consumer rules are enough. *(Verified: R8 builds with no custom rules; release APK 4.3 MB vs 61.8 MB unshrunk debug. Not yet run on a device.)*
+9. **Release build.** Use `isMinifyEnabled = true` and `isShrinkResources = true`. `proguard-rules.pro` stays empty unless a release smoke test fails, because the libraries' consumer rules are enough. *(Verified: R8 builds with no custom rules; release APK 3.4 MB vs 61.1 MB unshrunk debug (2026-12-10). The app was walked through on a device in Phase 7.)*
 
 ### F. Demo content: debug builds only [Q4]
 - `data/demo/DemoContent.kt` exists **twice, with identical signatures**:
@@ -287,11 +287,8 @@ Result: verified to write `app/schemas/<db class>/<version>.json`. Neon's `ksp {
 
 > **Runner note (verified):** Robolectric MUST be `4.18.1` or newer (§4.0). With the current `4.16.1`, the native runtime does not support **Linux aarch64**: 3 of today's 5 tests fail there with `The Robolectric native runtime is not supported on Linux (aarch64)`. With `4.18.1` on the same Linux aarch64 machine, all of them pass (7/7, including the 2-test boundary prototype), with no other changes. The gate therefore has no host-architecture restriction. The harmless `AWT-EventQueue … ApplicationManager.getApplication() is null` stack trace that KSP prints during compilation is noise, not a failure.
 
-### 4.8 Single gate (local; no CI for now, §7 D8)
-```bash
-./gradlew spotlessCheck detekt lintDebug testDebugUnitTest assembleRelease
-```
-`assembleRelease` also runs `lintVitalRelease` and R8. Run this command before every merge to `main`. There is no CI pipeline for now (§7 D8). If one is added later, it runs exactly this command with JDK 21, on any runner architecture.
+### 4.8 Gates (local; no CI for now, §7 D8)
+The gate commands are defined once, in `AGENTS.md` §2 ("Build & verify"): the commit gate before every commit, and the full gate (which adds `assembleRelease`, and so `lintVitalRelease` and R8) for the file classes listed there, at the end of every phase, and before every merge to `main`. Do not copy the commands here. There is no CI pipeline for now (§7 D8). If one is added later, it runs exactly the `AGENTS.md` §2 full gate with JDK 21, on any runner architecture.
 
 ---
 

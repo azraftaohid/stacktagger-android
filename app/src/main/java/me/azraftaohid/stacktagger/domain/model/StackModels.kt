@@ -2,12 +2,12 @@ package me.azraftaohid.stacktagger.domain.model
 
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 
-enum class IncrementStrategy(val displayName: String, val examplePreview: String) {
-    NUMERIC_PADDED_2("01, 02", "01, 02, 03"),
-    NUMERIC_PADDED_3("001, 002", "001, 002, 003"),
-    NUMERIC_PLAIN("1, 2", "1, 2, 3"),
-    ALPHABETIC_UPPER("A, B, C", "A, B, C"),
-    ALPHABETIC_LOWER("a, b, c", "a, b, c")
+enum class IncrementStrategy(val displayName: String) {
+    NUMERIC_PADDED_2("01, 02"),
+    NUMERIC_PADDED_3("001, 002"),
+    NUMERIC_PLAIN("1, 2"),
+    ALPHABETIC_UPPER("A, B, C"),
+    ALPHABETIC_LOWER("a, b, c")
 }
 
 enum class TagShapeStyle(val displayName: String) {

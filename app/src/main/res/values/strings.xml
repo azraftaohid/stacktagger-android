@@ -1,9 +1,8 @@
 <resources>
     <string name="app_name">StackTagger</string>
     <string name="create_new_stack">New Stack</string>
-    <string name="create_demo_stack">Load Sample Stack</string>
     <string name="empty_stacks_title">No Stacks Yet</string>
-    <string name="empty_stacks_body">Create a stack from your photos or load a sample stack to start tagging.</string>
+    <string name="empty_stacks_body">Create a stack from your photos to start tagging.</string>
     <string name="undo_last_tag">Undo</string>
     <string name="configure_tags">Sequence &amp; Style</string>
     <string name="export_stack">Export</string>
@@ -13,4 +12,9 @@
     <string name="never_show_again_on_stack">Never show again on this stack</string>
     <string name="future_tags_only">Future Tags Only</string>
     <string name="apply_to_all_tags">Apply to All Tags in Stack</string>
+    <!-- Demo actions: composed only when demoAvailable is true (debug builds), where
+         src/debug/res/values/strings.xml supplies the real copy. Release keeps these
+         empty so no demo wording ships. -->
+    <string name="create_demo_stack" translatable="false" />
+    <string name="sample_photo" translatable="false" />
 </resources>

@@ -19,9 +19,7 @@ import me.azraftaohid.stacktagger.domain.model.ImportResult
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.domain.model.TagStyle
-
-/** Progress of the photo import that creates a new stack. */
-data class HomeImportProgress(val current: Int, val total: Int, val label: String)
+import me.azraftaohid.stacktagger.ui.workspace.ImportProgressState
 
 /** One-off events of the Home destination. */
 sealed interface HomeEvent {
@@ -63,8 +61,8 @@ class StacksHomeViewModel(
         initialValue = null
     )
 
-    private val importProgressState = MutableStateFlow<HomeImportProgress?>(null)
-    val importProgress: StateFlow<HomeImportProgress?> = importProgressState.asStateFlow()
+    private val importProgressState = MutableStateFlow<ImportProgressState?>(null)
+    val importProgress: StateFlow<ImportProgressState?> = importProgressState.asStateFlow()
 
     fun openCreateDialog() {
         savedStateHandle[KEY_CREATE_DIALOG_OPEN] = true
@@ -91,7 +89,7 @@ class StacksHomeViewModel(
         val startValue = savedStateHandle.get<Int>(KEY_DRAFT_START_VALUE) ?: DEFAULT_START_VALUE
 
         viewModelScope.launch {
-            importProgressState.value = HomeImportProgress(
+            importProgressState.value = ImportProgressState(
                 current = 1,
                 total = sourceUris.size,
                 label = "Importing photos for \"$name\"..."
@@ -106,7 +104,7 @@ class StacksHomeViewModel(
                 defaultStyle = TagStyle(),
                 sourceUris = sourceUris,
                 onProgress = { current, total ->
-                    importProgressState.value = HomeImportProgress(
+                    importProgressState.value = ImportProgressState(
                         current = current,
                         total = total,
                         label = "Importing photo $current of $total..."

@@ -55,8 +55,8 @@ Import rules (enforced by `ArchitectureBoundaryTest`; keep both in sync):
 | Package | MAY import | MUST NOT import |
 |---|---|---|
 | `<pkg>.domain.**` | `kotlin.*`, `kotlinx.coroutines.flow.*`, `java.util.*`, `<pkg>.domain.*` | everything else, incl. `android.*`, `androidx.*`, `java.io.*`, `<pkg>.data.*`, `<pkg>.ui.*` |
-| `<pkg>.data.**` (incl. `src/debug`, `src/release`) | `<pkg>.domain.*`, `<pkg>.data.*`, `<pkg>.BuildConfig`, `<pkg>.R`, `android.*`, `androidx.room.*`, `androidx.sqlite.*`, `androidx.datastore.*`, `androidx.exifinterface.*`, `androidx.core.*`, `kotlinx.coroutines.*`, `java.*` | `<pkg>.ui.*`, `androidx.compose.*`, `androidx.lifecycle.*`, `androidx.navigation.*`, `coil.*` |
-| `<pkg>.ui.**` | `<pkg>.domain.*`, `<pkg>.ui.*`, `<pkg>.R`, `androidx.compose.*`, `androidx.activity.*`, `androidx.lifecycle.*`, `androidx.navigation.*`, `coil.*`, `android.net.Uri`, `android.content.{Context,Intent,ActivityNotFoundException}`, `kotlinx.coroutines.*`, `java.io.File`, `java.util.*` | `<pkg>.data.*`, `androidx.room.*`, `androidx.datastore.*`, `android.graphics.BitmapFactory`, `android.provider.MediaStore` |
+| `<pkg>.data.**` (incl. `src/debug`, `src/release`) | `<pkg>.domain.*`, `<pkg>.data.*`, `<pkg>.BuildConfig`, `<pkg>.R`, `android.*`, `androidx.room.*`, `androidx.sqlite.*`, `androidx.datastore.*`, `androidx.exifinterface.*`, `androidx.core.*`, `kotlin.*`, `kotlinx.coroutines.*`, `java.*` | `<pkg>.ui.*`, `androidx.compose.*`, `androidx.lifecycle.*`, `androidx.navigation.*`, `coil.*` |
+| `<pkg>.ui.**` | `<pkg>.domain.*`, `<pkg>.ui.*`, `<pkg>.R`, `androidx.compose.*`, `androidx.activity.*`, `androidx.lifecycle.*`, `androidx.navigation.*`, `coil.*`, `android.net.Uri`, `android.content.{Context,Intent,ActivityNotFoundException}`, `kotlin.*`, `kotlinx.coroutines.*`, `java.io.File`, `java.util.*` | `<pkg>.data.*`, `androidx.room.*`, `androidx.datastore.*`, `android.graphics.BitmapFactory`, `android.provider.MediaStore` |
 | Root `<pkg>.*` files | anything | business logic (no SQL, bitmap work or formatting rules) |
 
 Structure:
@@ -84,7 +84,7 @@ Counter & persistence:
 
 Threading, storage & images:
 - Blocking I/O classes take `ioDispatcher: CoroutineDispatcher = Dispatchers.IO` as a constructor param. Room `suspend` DAO calls need no `withContext`.
-- Only `data/files/ImageFileStore` creates, reads or deletes files under `filesDir/stacks/`. The DB stores `relativePath` (`stacks/<stackId>/<file>.jpg`); only `ImageFileStore` resolves it. Never persist an absolute path.
+- Only `data/files/ImageFileStore` creates or deletes files under `filesDir/stacks/`, and only it resolves stored paths. The DB stores `relativePath` (`stacks/<stackId>/<file>.jpg`); the UI reads the resolved `File` (via Coil) but never builds one from a `relativePath`. Never persist an absolute path.
 - Import cap: `AppSettings.maxImportDimension` (default 3072; options 2048/3072/4096; future imports only). Catch `OutOfMemoryError` explicitly in decode and rotate; count it as a failed photo, never store an unrotated copy.
 - Imports return `ImportResult(imported, failed)`. Never substitute demo images for failed imports. An all-failed append still shows an error.
 - Delete files written by a cancelled/failed import. Delete files only after the DB transaction commits.
@@ -94,9 +94,9 @@ Threading, storage & images:
 - Offline only: no network libraries, Firebase, Gemini, `secrets` or `google-services` plugins. The manifest keeps `<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />`.
 - `minSdk 29`. No storage, media, camera or location permissions; use `PickMultipleVisualMedia(ImageOnly)` only. No `Build.VERSION.SDK_INT < 29` branches.
 - `android:allowBackup="false"`; `data_extraction_rules.xml` excludes every `<cloud-backup>` domain. `<device-transfer>` stays default.
-- Only `MainActivity` is exported. `FileProvider` stays `exported="false"` and declares only `<cache-path name="exports" path="exports/" />`.
+- Only `MainActivity` is exported. Single debug-only exception: `debugImplementation(ui-test-manifest)` merges an exported `androidx.activity.ComponentActivity` into the debug manifest, because Robolectric `createComposeRule()` tests cannot resolve it from `testImplementation`. The release manifest exports only `MainActivity`. Add no other debug-only components. `FileProvider` stays `exported="false"` and declares only `<cache-path name="exports" path="exports/" />`.
 - Sharing: keep `Intent.createChooser` + `FLAG_GRANT_READ_URI_PERMISSION`. Do NOT add manual `ClipData` or chooser grant flags.
-- Demo content is debug-only: `DemoContent` exists in `src/debug` (real) and `src/release` (`isAvailable = false`, generators throw). `src/main` contains no demo scene code. No automatic seeding in any build. Demo actions ("Load Sample Stack", "Sample Photo") are composed only when `demoAvailable` is true (from `AppContainer`).
+- Demo content is debug-only: `DemoContent` exists in `src/debug` (real) and `src/release` (`isAvailable = false`, generators throw). `src/main` contains no demo scene code. No automatic seeding in any build. Demo actions ("Load Sample Stack", "Sample Photo") are composed only when `demoAvailable` is true (from `AppContainer`). Demo copy lives only in `src/debug/res/values/strings.xml`; `src/main` keeps neutral or empty defaults so release ships no demo wording.
 - EXIF: internal copies always keep source EXIF (`androidx.exifinterface`, `Orientation = 1`). Exports carry EXIF only when `AppSettings.keepPhotoMetadata` is true (default false), read at export time.
 - CSV (`CsvReportFormatter`): `Locale.ROOT` numbers, quote fields containing `,` `"` `\r` `\n`, prefix cells starting with `= + - @ \t \r` with `'`, UTF-8 BOM. `SequenceFormatter` uses `Locale.ROOT` (ASCII digits always). Never call `String.format` without a `Locale`.
 - MediaStore save succeeds only if `openOutputStream` is non-null AND `compress` returns true; otherwise delete the pending row.

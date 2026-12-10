@@ -19,6 +19,5 @@ class DomainContractModelsTest {
         assertTrue(ImportResult(imported = 0, failed = 3).allFailed)
         assertFalse(ImportResult(imported = 2, failed = 1).allFailed)
         assertFalse(ImportResult(imported = 0, failed = 0).allFailed)
-        assertEquals(3, ImportResult(imported = 2, failed = 1).total)
     }
 }

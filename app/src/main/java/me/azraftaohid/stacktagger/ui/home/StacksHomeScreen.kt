@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,7 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -67,6 +65,7 @@ import java.util.Date
 import java.util.Locale
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.ui.workspace.PhotoImportProgressDialog
 
 /**
  * The `home` destination: binds [StacksHomeScreen] and its dialogs to [viewModel]. Events are
@@ -127,7 +126,7 @@ fun StacksHomeRoute(
         )
     }
 
-    importProgress?.let { ImportProgressDialog(progress = it) }
+    importProgress?.let { PhotoImportProgressDialog(progress = it) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -342,44 +341,6 @@ private fun EmptyStacksHeroCard(
             }
         }
     }
-}
-
-@Composable
-private fun ImportProgressDialog(progress: HomeImportProgress) {
-    val fraction = if (progress.total > 0) {
-        (progress.current.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
-    AlertDialog(
-        onDismissRequest = { /* Non-dismissible while importing */ },
-        title = {
-            Text(
-                text = "Loading Photos",
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = progress.label,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .testTag("import_photos_progress_bar")
-                )
-            }
-        },
-        confirmButton = {}
-    )
 }
 
 @Composable

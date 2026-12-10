@@ -15,9 +15,6 @@ data class PendingSequenceChange(
     val variations: List<Pair<SequenceFormatVariation, Int>>
 )
 
-/** Progress of a photo import into the open stack. */
-data class ImportProgressState(val current: Int, val total: Int, val label: String)
-
 /** The one dialog or sheet the workspace shows at a time. */
 sealed interface WorkspaceDialog {
     /** [initialTab]: 0 = sequence, 1 = style. */

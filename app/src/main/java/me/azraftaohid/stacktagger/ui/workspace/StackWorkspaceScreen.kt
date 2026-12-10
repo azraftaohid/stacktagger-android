@@ -515,7 +515,7 @@ private fun BottomImageFilmstrip(
                             )
                             if (demoAvailable) {
                                 DropdownMenuItem(
-                                    text = { Text("Sample Photo") },
+                                    text = { Text(stringResource(R.string.sample_photo)) },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Outlined.AutoAwesome,

@@ -17,10 +17,6 @@ import me.azraftaohid.stacktagger.domain.model.TagStyle
 
 @Dao
 interface StackDao {
-    @Transaction
-    @Query("SELECT * FROM image_stacks ORDER BY createdAt DESC")
-    fun observeAllStacks(): Flow<List<StackWithDetails>>
-
     @Query(
         """
         SELECT s.id, s.name, s.createdAt,

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only demo copy; overrides the neutral defaults in src/main/res/values/strings.xml. -->
+<resources>
+    <string name="empty_stacks_body">Create a stack from your photos or load a sample stack to start tagging.</string>
+    <string name="create_demo_stack" translatable="false">Load Sample Stack</string>
+    <string name="sample_photo" translatable="false">Sample Photo</string>
+</resources>
