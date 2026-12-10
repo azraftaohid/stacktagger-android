@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -49,23 +51,23 @@ object DemoContent {
             DemoSceneSpec(
                 order = 0,
                 title = "Angle 1 • North Luggage Rack",
-                bgTop = Color.parseColor("#1A222D"),
-                bgBottom = Color.parseColor("#0F141C"),
-                accentColor = Color.parseColor("#FF6B2C")
+                bgTop = "#1A222D".toColorInt(),
+                bgBottom = "#0F141C".toColorInt(),
+                accentColor = "#FF6B2C".toColorInt()
             ),
             DemoSceneSpec(
                 order = 1,
                 title = "Angle 2 • Center Cargo Aisle",
-                bgTop = Color.parseColor("#17262B"),
-                bgBottom = Color.parseColor("#0D161A"),
-                accentColor = Color.parseColor("#00C2D1")
+                bgTop = "#17262B".toColorInt(),
+                bgBottom = "#0D161A".toColorInt(),
+                accentColor = "#00C2D1".toColorInt()
             ),
             DemoSceneSpec(
                 order = 2,
                 title = "Angle 3 • South Dispatch Bay",
-                bgTop = Color.parseColor("#231D2E"),
-                bgBottom = Color.parseColor("#120E1A"),
-                accentColor = Color.parseColor("#10B981")
+                bgTop = "#231D2E".toColorInt(),
+                bgBottom = "#120E1A".toColorInt(),
+                accentColor = "#10B981".toColorInt()
             )
         )
     }
@@ -121,7 +123,7 @@ object DemoContent {
         title: String
     ): DemoGeneratedImage {
         val stackDir = File(context.filesDir, "stacks/$stackId").apply { mkdirs() }
-        val bitmap = Bitmap.createBitmap(
+        val bitmap = createBitmap(
             DEMO_IMAGE_WIDTH,
             DEMO_IMAGE_HEIGHT,
             Bitmap.Config.ARGB_8888
@@ -196,7 +198,7 @@ object DemoContent {
         }
 
         val shelfPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2C3542")
+            color = "#2C3542".toColorInt()
             style = Paint.Style.FILL
         }
         val shelfTrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -221,7 +223,7 @@ object DemoContent {
         )
         canvas.drawRect(w * 0.06f, shelf2Y, w * 0.94f, shelf2Y + 6f, shelfTrimPaint)
 
-        paint.color = Color.parseColor("#394454")
+        paint.color = "#394454".toColorInt()
         canvas.drawRect(w * 0.07f, h * 0.14f, w * 0.09f, h * 0.92f, paint)
         canvas.drawRect(w * 0.91f, h * 0.14f, w * 0.93f, h * 0.92f, paint)
 
@@ -237,13 +239,13 @@ object DemoContent {
 
     private fun drawSceneBags(canvas: Canvas, w: Float, h: Float, order: Int) {
         val bagPalette = listOf(
-            Color.parseColor("#D97706"),
-            Color.parseColor("#2563EB"),
-            Color.parseColor("#059669"),
-            Color.parseColor("#DC2626"),
-            Color.parseColor("#7C3AED"),
-            Color.parseColor("#0891B2"),
-            Color.parseColor("#EA580C")
+            "#D97706".toColorInt(),
+            "#2563EB".toColorInt(),
+            "#059669".toColorInt(),
+            "#DC2626".toColorInt(),
+            "#7C3AED".toColorInt(),
+            "#0891B2".toColorInt(),
+            "#EA580C".toColorInt()
         )
         val shelf1Y = h * 0.48f
         val shelf2Y = h * 0.84f
@@ -290,7 +292,7 @@ object DemoContent {
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 14f
-        paint.color = Color.parseColor("#CBD5E1")
+        paint.color = "#CBD5E1".toColorInt()
         val handleRect = RectF(
             bag.left + bag.width * 0.32f,
             top - 34f,

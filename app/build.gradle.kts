@@ -77,8 +77,7 @@ android {
         disable += setOf(
             "IconLauncherShape", // 7.5
             "MonochromeLauncherIcon", // 7.5
-            "IconLocation", // 7.5
-            "UseKtx" // 7.3
+            "IconLocation" // 7.5
         )
     }
 }

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.IOException
@@ -78,7 +79,7 @@ class ImageFileStore internal constructor(
                 sourceUris.forEachIndexed { index, uri ->
                     ensureActive()
                     onProgress(index + 1, sourceUris.size)
-                    importOne(stackId, stackDir, Uri.parse(uri), maxDimension)?.let(imported::add)
+                    importOne(stackId, stackDir, uri.toUri(), maxDimension)?.let(imported::add)
                 }
                 ensureActive()
             }
