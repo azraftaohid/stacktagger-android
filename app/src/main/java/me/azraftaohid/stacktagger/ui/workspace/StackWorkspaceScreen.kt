@@ -65,7 +65,6 @@ import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
-import me.azraftaohid.stacktagger.ui.components.ZoomableTaggingCanvas
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

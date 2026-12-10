@@ -64,7 +64,6 @@ import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
-import me.azraftaohid.stacktagger.ui.components.TagBadgeVisual
 import me.azraftaohid.stacktagger.ui.theme.TagPresetColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -396,7 +395,7 @@ private fun TagStyleCustomizerTabContent(
                 .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
         ) {
             TagBadgeVisual(
-                label = previewLabel,
+                measured = rememberMeasuredTag(previewLabel, draftStyle, previewMetrics),
                 style = draftStyle,
                 metrics = previewMetrics
             )

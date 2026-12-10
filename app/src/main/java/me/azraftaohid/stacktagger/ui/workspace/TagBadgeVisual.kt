@@ -1,10 +1,9 @@
-package me.azraftaohid.stacktagger.ui.components
+package me.azraftaohid.stacktagger.ui.workspace
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -18,92 +17,25 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import kotlin.math.max
 import me.azraftaohid.stacktagger.domain.logic.TagRenderMetrics
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
-import me.azraftaohid.stacktagger.ui.theme.JetBrainsMonoFontFamily
 
-data class MeasuredTagDimensions(
-    val badgeWidthPx: Float,
-    val badgeHeightPx: Float,
-    val totalHeightPx: Float
-)
-
-@Composable
-fun rememberMeasuredTagDimensions(
-    label: String,
-    style: TagStyle,
-    metrics: TagRenderMetrics
-): MeasuredTagDimensions {
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val fontSizeSp = with(density) { metrics.fontSizePx.toSp() }
-
-    return remember(label, style, metrics, fontSizeSp) {
-        val safeText = label.ifEmpty { "?" }
-        val textLayout = textMeasurer.measure(
-            text = safeText,
-            style = TextStyle(
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = fontSizeSp
-            )
-        )
-        val rawW = textLayout.size.width + metrics.horizontalPaddingPx * 2f
-        val rawH = textLayout.size.height + metrics.verticalPaddingPx * 2f
-        val badgeW = if (style.shapeStyle == TagShapeStyle.CIRCLE) max(rawW, rawH) else rawW
-        val badgeH = if (style.shapeStyle == TagShapeStyle.CIRCLE) max(rawW, rawH) else rawH
-        val totalH = if (style.shapeStyle == TagShapeStyle.PIN_MARKER) {
-            badgeH + metrics.pinPointerHeightPx
-        } else {
-            badgeH
-        }
-        MeasuredTagDimensions(
-            badgeWidthPx = badgeW,
-            badgeHeightPx = badgeH,
-            totalHeightPx = totalH
-        )
-    }
-}
-
+/** Draws a tag badge from a label measured once by [rememberMeasuredTag]. */
 @Composable
 fun TagBadgeVisual(
-    label: String,
+    measured: MeasuredTag,
     style: TagStyle,
     metrics: TagRenderMetrics,
     isBeingDragged: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val fontSizeSp = with(density) { metrics.fontSizePx.toSp() }
-    val safeText = label.ifEmpty { "?" }
-
-    val textLayoutResult = remember(safeText, fontSizeSp) {
-        textMeasurer.measure(
-            text = safeText,
-            style = TextStyle(
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = fontSizeSp
-            )
-        )
-    }
-
-    val rawW = textLayoutResult.size.width + metrics.horizontalPaddingPx * 2f
-    val rawH = textLayoutResult.size.height + metrics.verticalPaddingPx * 2f
-    val badgeW = if (style.shapeStyle == TagShapeStyle.CIRCLE) max(rawW, rawH) else rawW
-    val badgeH = if (style.shapeStyle == TagShapeStyle.CIRCLE) max(rawW, rawH) else rawH
-    val totalH = if (style.shapeStyle == TagShapeStyle.PIN_MARKER) {
-        badgeH + metrics.pinPointerHeightPx
-    } else {
-        badgeH
-    }
+    val textLayoutResult = measured.textLayout
+    val badgeW = measured.badgeWidthPx
+    val badgeH = measured.badgeHeightPx
+    val totalH = measured.totalHeightPx
 
     val widthDp = with(density) { badgeW.toDp() }
     val heightDp = with(density) { totalH.toDp() }
