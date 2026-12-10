@@ -3,7 +3,7 @@
 ## 1. App & reference docs
 - StackTagger is a single-module (`:app`), offline-only Android app: Kotlin 2.2.10, Jetpack Compose + Material 3, Room 2.7.0, Coil 2.7.0, coroutines/Flow. AGP 9.1.1, Gradle 9.3.1, JDK 21, `compileSdk 36.1`.
 - Core invariant: each stack has **one** auto-incrementing counter shared by every photo in it. Switching photos never resets or forks the counter. The database, not UI state, is the authority on its value.
-- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (phased refactor, complete except the owner-supplied launcher icon, item 7.5; its "Executor protocol" section is binding for any item you are assigned), `docs/AUDIT_REPORT.md` (findings that justify the rules).
+- Read on demand, do not duplicate here: `docs/TARGET_BLUEPRINT.md` (target architecture, the source of every rule below), `docs/MIGRATION.md` (phased refactor, complete; its "Executor protocol" section is binding for any item you are assigned), `docs/AUDIT_REPORT.md` (findings that justify the rules).
 
 ## 2. Build & verify
 Verified 2026-12-09, JDK 21. Two gates.
@@ -32,7 +32,7 @@ Notes:
 - Release builds are unsigned unless `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` are set.
 - Ignore the KSP `AWT-EventQueue` stack trace during compilation; it is harmless noise.
 
-Gate debt (may only shrink): lint disables `IconLauncherShape`, `MonochromeLauncherIcon` and `IconLocation` until the owner-supplied launcher icon lands (MIGRATION 7.5). There is no Detekt baseline.
+Gate debt: none. Lint disables no rule as debt, and there is no Detekt baseline.
 
 Rules:
 - Before every commit, run the commit gate (or the full gate when the commit touches a file class listed above); while iterating, use the fast-loop commands.

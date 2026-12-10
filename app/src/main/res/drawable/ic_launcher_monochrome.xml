@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon layer of the "Stack" launcher icon. The launcher uses only alpha,
+     so the gaps between the cards and around the badge are cut out with clip paths
+     (a clockwise canvas rectangle plus a counter-clockwise hole) rather than painted
+     in a background colour. Same transform as ic_launcher_foreground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="57"
+        android:pivotY="52"
+        android:scaleX="0.86"
+        android:scaleY="0.86"
+        android:translateX="-3"
+        android:translateY="2">
+        <!-- Back photo, minus the middle photo and the badge. -->
+        <group>
+            <clip-path android:pathData="M0,0H108V108H0Z M33,32V72H81V32Z" />
+            <group>
+                <clip-path android:pathData="M0,0H108V108H0Z M60.5,44A11.5,11.5 0,1 0,83.5 44A11.5,11.5 0,1 0,60.5 44Z" />
+                <path
+                    android:fillAlpha="0.35"
+                    android:fillColor="#FFFFFFFF"
+                    android:pathData="M47,26H79A5,5 0,0 1,84 31V55A5,5 0,0 1,79 60H47A5,5 0,0 1,42 55V31A5,5 0,0 1,47 26Z" />
+            </group>
+        </group>
+        <!-- Middle photo, minus the front photo and the badge. -->
+        <group>
+            <clip-path android:pathData="M0,0H108V108H0Z M27,41V81H75V41Z" />
+            <group>
+                <clip-path android:pathData="M0,0H108V108H0Z M60.5,44A11.5,11.5 0,1 0,83.5 44A11.5,11.5 0,1 0,60.5 44Z" />
+                <path
+                    android:fillAlpha="0.65"
+                    android:fillColor="#FFFFFFFF"
+                    android:pathData="M41,35H73A5,5 0,0 1,78 40V64A5,5 0,0 1,73 69H41A5,5 0,0 1,36 64V40A5,5 0,0 1,41 35Z" />
+            </group>
+        </group>
+        <!-- Front photo, minus the badge. -->
+        <group>
+            <clip-path android:pathData="M0,0H108V108H0Z M60.5,44A11.5,11.5 0,1 0,83.5 44A11.5,11.5 0,1 0,60.5 44Z" />
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M35,44H67A5,5 0,0 1,72 49V73A5,5 0,0 1,67 78H35A5,5 0,0 1,30 73V49A5,5 0,0 1,35 44Z" />
+        </group>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M62,44A10,10 0,1 1,82 44A10,10 0,1 1,62 44Z" />
+    </group>
+</vector>

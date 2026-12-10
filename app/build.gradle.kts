@@ -72,13 +72,6 @@ android {
             "AndroidGradlePluginVersion",
             "OldTargetApi"
         )
-        // Gate debt (docs/MIGRATION.md): each ID is removed in the step named next to it.
-        // This list may only shrink.
-        disable += setOf(
-            "IconLauncherShape", // 7.5
-            "MonochromeLauncherIcon", // 7.5
-            "IconLocation" // 7.5
-        )
     }
 }
 
