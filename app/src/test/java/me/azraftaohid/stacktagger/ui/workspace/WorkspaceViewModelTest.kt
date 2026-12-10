@@ -1,0 +1,405 @@
+package me.azraftaohid.stacktagger.ui.workspace
+
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import me.azraftaohid.stacktagger.domain.model.ExportResult
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.ImportResult
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
+import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.testing.FakeStackExporter
+import me.azraftaohid.stacktagger.testing.FakeStackRepository
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WorkspaceViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val repository = FakeStackRepository()
+    private val exporter = FakeStackExporter()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        repository.stacks.value = mapOf(STACK_ID to stack())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun handle(selectedImageId: String? = null) = SavedStateHandle(
+        buildMap {
+            put(WorkspaceViewModel.KEY_STACK_ID, STACK_ID)
+            if (selectedImageId != null) {
+                put(WorkspaceViewModel.KEY_SELECTED_IMAGE_ID, selectedImageId)
+            }
+        }
+    )
+
+    /** Builds the ViewModel and keeps its state subscribed, as the screen does. */
+    private fun TestScope.viewModel(
+        handle: SavedStateHandle = handle(),
+        demoAvailable: Boolean = true
+    ): WorkspaceViewModel {
+        val vm = WorkspaceViewModel(handle, repository, exporter, demoAvailable)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        return vm
+    }
+
+    private fun TestScope.messagesOf(vm: WorkspaceViewModel): List<WorkspaceEvent> {
+        val events = mutableListOf<WorkspaceEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.toList(events) }
+        return events
+    }
+
+    @Test
+    fun `stack id and selected photo are restored from SavedStateHandle`() = runTest {
+        val vm = viewModel(handle(selectedImageId = IMAGE_B))
+
+        val state = vm.uiState.value
+        assertEquals(STACK_ID, vm.stackId)
+        assertEquals(IMAGE_B, state.activeImage?.id)
+        assertEquals(listOf("t3"), state.activeImageTags.map { it.id })
+        assertEquals(mapOf(IMAGE_A to 2, IMAGE_B to 1), state.tagCountsByImageId)
+    }
+
+    @Test
+    fun `selecting a photo is saved in SavedStateHandle`() = runTest {
+        val handle = handle()
+        val vm = viewModel(handle)
+        assertEquals(IMAGE_A, vm.uiState.value.activeImage?.id)
+
+        vm.selectImage(IMAGE_B)
+
+        assertEquals(IMAGE_B, handle.get<String>(WorkspaceViewModel.KEY_SELECTED_IMAGE_ID))
+        assertEquals(IMAGE_B, vm.uiState.value.activeImage?.id)
+    }
+
+    @Test
+    fun `placing a tag passes only the stack and photo, never a counter value`() = runTest {
+        val vm = viewModel(handle(selectedImageId = IMAGE_B))
+
+        vm.placeTag(0.5f, 0.5f)
+
+        assertEquals(listOf(STACK_ID to IMAGE_B), repository.placeTagCalls)
+    }
+
+    @Test
+    fun `undo across photos selects the photo of the undone tag`() = runTest {
+        val vm = viewModel(handle(selectedImageId = IMAGE_B))
+        val events = messagesOf(vm)
+        repository.undoResult = tag("t2", IMAGE_A, order = 2)
+
+        vm.undoLastTag()
+
+        assertEquals(IMAGE_A, vm.uiState.value.activeImage?.id)
+        assertEquals(
+            WorkspaceEvent.ShowMessage("Undid \"bag-t2\" on Photo A"),
+            events.single()
+        )
+    }
+
+    @Test
+    fun `undo with no tags reports it`() = runTest {
+        val vm = viewModel()
+        val events = messagesOf(vm)
+
+        vm.undoLastTag()
+
+        assertEquals(WorkspaceEvent.ShowMessage("No tags to undo"), events.single())
+    }
+
+    @Test
+    fun `demoAvailable false hides Sample Photo and ignores the action`() = runTest {
+        repository.samplePhoto = image("sample", order = 2)
+        val vm = viewModel(demoAvailable = false)
+
+        vm.addSamplePhoto()
+
+        assertFalse(vm.uiState.value.demoAvailable)
+        assertTrue(repository.sampleCalls.isEmpty())
+    }
+
+    @Test
+    fun `demoAvailable true adds a sample photo and selects it`() = runTest {
+        repository.samplePhoto = image("sample", order = 2)
+        val handle = handle()
+        val vm = viewModel(handle, demoAvailable = true)
+
+        vm.addSamplePhoto()
+
+        assertTrue(vm.uiState.value.demoAvailable)
+        assertEquals(listOf(STACK_ID), repository.sampleCalls)
+        assertEquals("sample", handle.get<String>(WorkspaceViewModel.KEY_SELECTED_IMAGE_ID))
+    }
+
+    @Test
+    fun `append reports all-failed and partial imports honestly`() = runTest {
+        val vm = viewModel()
+        val events = messagesOf(vm)
+
+        repository.appendResult = ImportResult(imported = 0, failed = 2)
+        vm.appendPhotos(listOf("content://a", "content://b"))
+        repository.appendResult = ImportResult(imported = 1, failed = 1)
+        vm.appendPhotos(listOf("content://c", "content://d"))
+
+        assertEquals(
+            listOf(
+                WorkspaceEvent.ShowMessage(WorkspaceViewModel.IMPORT_FAILED_MESSAGE),
+                WorkspaceEvent.ShowMessage("Added photos (1 imported, 1 failed)")
+            ),
+            events
+        )
+        assertEquals(STACK_ID, repository.appendCalls.first().first)
+        assertNull(vm.uiState.value.importProgress)
+    }
+
+    @Test
+    fun `retroactive style preference matrix`() = runTest {
+        val newStyle = TagStyle(shapeStyle = TagShapeStyle.CIRCLE)
+
+        setPreferences(style = RetroactiveStylePreference.ASK_ALWAYS)
+        val vm = viewModel()
+        vm.applyTagStyle(newStyle)
+        assertEquals(WorkspaceDialog.RetroactiveStyle(newStyle), vm.uiState.value.dialog)
+        assertTrue(repository.styleCalls.isEmpty())
+
+        setPreferences(style = RetroactiveStylePreference.APPLY_TO_NEW_ONLY)
+        vm.applyTagStyle(newStyle)
+        setPreferences(style = RetroactiveStylePreference.APPLY_TO_ALL_EXISTING)
+        vm.applyTagStyle(newStyle)
+
+        assertEquals(
+            listOf(
+                FakeStackRepository.StyleCall(newStyle, applyToAllExisting = false, null),
+                FakeStackRepository.StyleCall(newStyle, applyToAllExisting = true, null)
+            ),
+            repository.styleCalls
+        )
+        assertNull(vm.uiState.value.dialog)
+    }
+
+    @Test
+    fun `style on a stack without tags is saved without asking`() = runTest {
+        repository.stacks.value = mapOf(STACK_ID to stack().copy(tags = emptyList()))
+        val vm = viewModel()
+
+        vm.applyTagStyle(TagStyle())
+
+        assertNull(vm.uiState.value.dialog)
+        assertEquals(
+            listOf(FakeStackRepository.StyleCall(TagStyle(), applyToAllExisting = false, null)),
+            repository.styleCalls
+        )
+    }
+
+    @Test
+    fun `retroactive style answer passes the choice and the remembered preference`() = runTest {
+        val vm = viewModel()
+        val newStyle = TagStyle(sizeScale = 1.4f)
+
+        vm.applyTagStyle(newStyle)
+        vm.confirmRetroactiveStyle(applyToAll = true, neverShowAgain = true)
+        vm.applyTagStyle(newStyle)
+        vm.confirmRetroactiveStyle(applyToAll = false, neverShowAgain = false)
+
+        assertEquals(
+            listOf(
+                FakeStackRepository.StyleCall(
+                    newStyle,
+                    applyToAllExisting = true,
+                    RetroactiveStylePreference.APPLY_TO_ALL_EXISTING
+                ),
+                FakeStackRepository.StyleCall(newStyle, applyToAllExisting = false, null)
+            ),
+            repository.styleCalls
+        )
+    }
+
+    @Test
+    fun `retroactive sequence preference matrix`() = runTest {
+        val newConfig = IncrementConfig(prefix = "box-")
+        val existing = SequenceFormatVariation("bag-", "", IncrementConfig().strategy)
+
+        setPreferences(sequence = RetroactiveStylePreference.ASK_ALWAYS)
+        val vm = viewModel()
+        vm.saveIncrementConfig(newConfig, newCounterValue = 9)
+        val asked = vm.uiState.value.dialog as WorkspaceDialog.RetroactiveSequence
+        assertEquals(PendingSequenceChange(newConfig, 9, listOf(existing to 3)), asked.pending)
+        assertTrue(repository.sequenceCalls.isEmpty())
+
+        setPreferences(sequence = RetroactiveStylePreference.APPLY_TO_NEW_ONLY)
+        vm.saveIncrementConfig(newConfig, newCounterValue = 9)
+        setPreferences(sequence = RetroactiveStylePreference.APPLY_TO_ALL_EXISTING)
+        vm.saveIncrementConfig(newConfig, newCounterValue = 9)
+
+        assertEquals(
+            listOf(
+                FakeStackRepository.SequenceCall(newConfig, 9, emptySet(), null),
+                FakeStackRepository.SequenceCall(newConfig, 9, setOf(existing), null)
+            ),
+            repository.sequenceCalls
+        )
+    }
+
+    @Test
+    fun `sequence change matching existing tags is saved without asking`() = runTest {
+        val vm = viewModel()
+        val sameFormat = IncrementConfig(startValue = 5)
+
+        vm.saveIncrementConfig(sameFormat, newCounterValue = 7)
+
+        assertNull(vm.uiState.value.dialog)
+        assertEquals(
+            listOf(FakeStackRepository.SequenceCall(sameFormat, 7, emptySet(), null)),
+            repository.sequenceCalls
+        )
+    }
+
+    @Test
+    fun `retroactive sequence answer passes the selection and the preference`() = runTest {
+        val vm = viewModel()
+        val newConfig = IncrementConfig(prefix = "box-")
+        val existing = SequenceFormatVariation("bag-", "", IncrementConfig().strategy)
+
+        vm.saveIncrementConfig(newConfig, newCounterValue = 4)
+        vm.confirmRetroactiveSequence(true, setOf(existing), neverShowAgain = true)
+        vm.saveIncrementConfig(newConfig, newCounterValue = 4)
+        vm.confirmRetroactiveSequence(false, setOf(existing), neverShowAgain = true)
+
+        assertEquals(
+            listOf(
+                FakeStackRepository.SequenceCall(
+                    newConfig,
+                    4,
+                    setOf(existing),
+                    RetroactiveStylePreference.APPLY_TO_ALL_EXISTING
+                ),
+                FakeStackRepository.SequenceCall(
+                    newConfig,
+                    4,
+                    emptySet(),
+                    RetroactiveStylePreference.APPLY_TO_NEW_ONLY
+                )
+            ),
+            repository.sequenceCalls
+        )
+    }
+
+    @Test
+    fun `tag inspector offers renumbering only when later tags exist`() = runTest {
+        val vm = viewModel()
+
+        vm.showDialog(WorkspaceDialog.TagInspector("t1"))
+        assertTrue(vm.uiState.value.inspectedTagHasLaterTags)
+
+        vm.showDialog(WorkspaceDialog.TagInspector("t3"))
+        assertEquals("t3", vm.uiState.value.inspectedTag?.id)
+        assertFalse(vm.uiState.value.inspectedTagHasLaterTags)
+    }
+
+    @Test
+    fun `counter actions go through the transactional repository operations`() = runTest {
+        val vm = viewModel()
+
+        vm.adjustCounterByStep(-1)
+        vm.setCounter(12)
+
+        assertEquals(listOf("adjust:-1", "set:12"), repository.counterCalls)
+    }
+
+    @Test
+    fun `share export emits a share event for the current photo`() = runTest {
+        val ready = ExportResult.ReadyToShare(listOf("content://x"), "image/jpeg", "s", "t")
+        exporter.result = ready
+        val vm = viewModel(handle(selectedImageId = IMAGE_B))
+        val events = messagesOf(vm)
+        vm.showDialog(WorkspaceDialog.Export)
+
+        vm.export(ExportAction.SHARE_CURRENT)
+
+        assertEquals(listOf("share:$IMAGE_B"), exporter.calls)
+        assertEquals(WorkspaceEvent.Share(ready), events.single())
+        assertNull(vm.uiState.value.dialog)
+        assertFalse(vm.uiState.value.isBusyExporting)
+    }
+
+    private fun setPreferences(
+        style: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
+        sequence: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS
+    ) {
+        repository.stacks.value = mapOf(
+            STACK_ID to stack().copy(
+                retroactiveStylePreference = style,
+                retroactiveSequencePreference = sequence
+            )
+        )
+    }
+
+    private companion object {
+        const val STACK_ID = "s1"
+        const val IMAGE_A = "imgA"
+        const val IMAGE_B = "imgB"
+
+        fun image(id: String, order: Int, title: String = "Photo $order") = StackImage(
+            id = id,
+            stackId = STACK_ID,
+            localPath = "/files/stacks/$STACK_ID/$id.jpg",
+            displayOrder = order,
+            intrinsicWidth = 100,
+            intrinsicHeight = 100,
+            title = title
+        )
+
+        fun tag(id: String, imageId: String, order: Long) = TagItem(
+            id = id,
+            imageId = imageId,
+            stackId = STACK_ID,
+            label = "bag-$id",
+            sequenceNumber = order.toInt(),
+            normalizedX = 0.5f,
+            normalizedY = 0.5f,
+            style = TagStyle(),
+            incrementConfigSnapshot = IncrementConfig(),
+            placementOrder = order
+        )
+
+        fun stack() = ImageStack(
+            id = STACK_ID,
+            name = "Shelf",
+            createdAt = 0L,
+            images = listOf(
+                image(IMAGE_A, order = 0, title = "Photo A"),
+                image(IMAGE_B, order = 1, title = "Photo B")
+            ),
+            tags = listOf(
+                tag("t1", IMAGE_A, order = 1),
+                tag("t2", IMAGE_A, order = 2),
+                tag("t3", IMAGE_B, order = 3)
+            ),
+            incrementConfig = IncrementConfig(),
+            currentDefaultStyle = TagStyle(),
+            currentCounterValue = 4
+        )
+    }
+}

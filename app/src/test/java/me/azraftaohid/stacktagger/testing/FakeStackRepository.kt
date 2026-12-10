@@ -32,6 +32,34 @@ class FakeStackRepository : StackRepository {
     val loadDemoStackCalls = mutableListOf<String?>()
     val deletedStackIds = mutableListOf<String>()
 
+    data class RemoveImageCall(val stackId: String, val imageId: String, val renumber: Boolean)
+
+    data class StyleCall(
+        val style: TagStyle,
+        val applyToAllExisting: Boolean,
+        val newPreference: RetroactiveStylePreference?
+    )
+
+    data class SequenceCall(
+        val config: IncrementConfig,
+        val counter: Int,
+        val variations: Set<SequenceFormatVariation>,
+        val newPreference: RetroactiveStylePreference?
+    )
+
+    var appendResult = ImportResult(imported = 1, failed = 0)
+    val appendCalls = mutableListOf<Pair<String, List<String>>>()
+    var samplePhoto: StackImage? = null
+    val sampleCalls = mutableListOf<String>()
+    var undoResult: TagItem? = null
+    val placeTagCalls = mutableListOf<Pair<String, String>>()
+    val counterCalls = mutableListOf<String>()
+    val deleteTagCalls = mutableListOf<Pair<String, Boolean>>()
+    val updatedTags = mutableListOf<TagItem>()
+    val removeImageCalls = mutableListOf<RemoveImageCall>()
+    val styleCalls = mutableListOf<StyleCall>()
+    val sequenceCalls = mutableListOf<SequenceCall>()
+
     override fun observeStackSummaries(): Flow<List<StackSummary>> = summaries
 
     override fun observeStack(stackId: String): Flow<ImageStack?> = stacks.map { it[stackId] }
@@ -51,15 +79,20 @@ class FakeStackRepository : StackRepository {
         stackId: String,
         sourceUris: List<String>,
         onProgress: (current: Int, total: Int) -> Unit
-    ): ImportResult = error("Not used by these tests")
+    ): ImportResult {
+        appendCalls += stackId to sourceUris
+        return appendResult
+    }
 
     override suspend fun loadDemoStack(name: String?): String? {
         loadDemoStackCalls += name
         return demoStackId
     }
 
-    override suspend fun appendSamplePhoto(stackId: String): StackImage? =
-        error("Not used by these tests")
+    override suspend fun appendSamplePhoto(stackId: String): StackImage? {
+        sampleCalls += stackId
+        return samplePhoto
+    }
 
     override suspend fun deleteStack(stackId: String) {
         deletedStackIds += stackId
@@ -70,36 +103,49 @@ class FakeStackRepository : StackRepository {
         stackId: String,
         imageId: String,
         renumberSubsequent: Boolean
-    ): Boolean = error("Not used by these tests")
+    ): Boolean {
+        removeImageCalls += RemoveImageCall(stackId, imageId, renumberSubsequent)
+        return true
+    }
 
     override suspend fun placeTag(
         stackId: String,
         imageId: String,
         normalizedX: Float,
         normalizedY: Float
-    ): TagItem? = error("Not used by these tests")
+    ): TagItem? {
+        placeTagCalls += stackId to imageId
+        return null
+    }
 
-    override suspend fun undoLastTag(stackId: String): TagItem? = error("Not used by these tests")
+    override suspend fun undoLastTag(stackId: String): TagItem? = undoResult
 
-    override suspend fun adjustCounterByStep(stackId: String, deltaSteps: Int) =
-        error("Not used by these tests")
+    override suspend fun adjustCounterByStep(stackId: String, deltaSteps: Int) {
+        counterCalls += "adjust:$deltaSteps"
+    }
 
-    override suspend fun setCounter(stackId: String, value: Int) = error("Not used by these tests")
+    override suspend fun setCounter(stackId: String, value: Int) {
+        counterCalls += "set:$value"
+    }
 
-    override suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) =
-        error("Not used by these tests")
+    override suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) = Unit
 
-    override suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) =
-        error("Not used by these tests")
+    override suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
+        deleteTagCalls += tagId to renumberSubsequent
+    }
 
-    override suspend fun updateTag(tag: TagItem) = error("Not used by these tests")
+    override suspend fun updateTag(tag: TagItem) {
+        updatedTags += tag
+    }
 
     override suspend fun applyStyleChanges(
         stackId: String,
         newStyle: TagStyle,
         applyToAllExisting: Boolean,
         newPreference: RetroactiveStylePreference?
-    ) = error("Not used by these tests")
+    ) {
+        styleCalls += StyleCall(newStyle, applyToAllExisting, newPreference)
+    }
 
     override suspend fun applySequenceChanges(
         stackId: String,
@@ -107,12 +153,20 @@ class FakeStackRepository : StackRepository {
         newCounterValue: Int,
         selectedVariationsToUpdate: Set<SequenceFormatVariation>,
         newPreference: RetroactiveStylePreference?
-    ): Int = error("Not used by these tests")
+    ): Int {
+        sequenceCalls += SequenceCall(
+            newConfig,
+            newCounterValue,
+            selectedVariationsToUpdate,
+            newPreference
+        )
+        return selectedVariationsToUpdate.size
+    }
 
     override suspend fun updateStackSettings(
         stackId: String,
         newName: String,
         retroactiveStylePreference: RetroactiveStylePreference,
         retroactiveSequencePreference: RetroactiveStylePreference
-    ) = error("Not used by these tests")
+    ) = Unit
 }

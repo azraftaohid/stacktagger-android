@@ -63,8 +63,8 @@ import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
-import me.azraftaohid.stacktagger.viewmodel.ImportProgressState
-import me.azraftaohid.stacktagger.viewmodel.PendingSequenceChange
+import me.azraftaohid.stacktagger.ui.workspace.ImportProgressState
+import me.azraftaohid.stacktagger.ui.workspace.PendingSequenceChange
 
 @Composable
 fun RetroactiveStyleConfirmationDialog(

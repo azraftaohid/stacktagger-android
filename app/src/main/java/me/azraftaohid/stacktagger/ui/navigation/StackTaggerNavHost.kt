@@ -29,11 +29,13 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import me.azraftaohid.stacktagger.ui.home.StacksHomeRoute
 import me.azraftaohid.stacktagger.ui.home.StacksHomeViewModel
+import me.azraftaohid.stacktagger.ui.workspace.WorkspaceRoute
+import me.azraftaohid.stacktagger.ui.workspace.WorkspaceViewModel
 
 /** String routes of the app's destinations. */
 private object StackTaggerRoutes {
     const val HOME = "home"
-    const val STACK_ID_ARG = "stackId"
+    const val STACK_ID_ARG = WorkspaceViewModel.KEY_STACK_ID
     const val WORKSPACE = "workspace/{$STACK_ID_ARG}"
 
     fun workspace(stackId: String): String = "workspace/$stackId"
@@ -43,21 +45,13 @@ private object StackTaggerRoutes {
  * The app's navigation graph and its one snackbar host. It owns the Photo Picker launchers, so
  * a pick result is delivered even when the process died while the picker was open: the
  * new-stack result goes to the `home` destination's [StacksHomeViewModel], which restores its
- * draft from its `SavedStateHandle`.
- *
- * Transitional (MIGRATION 4.2): the workspace destination renders content supplied by the
- * caller, which binds it to the legacy `StackViewModel`.
+ * draft from its `SavedStateHandle`, and the append result goes to the restored workspace
+ * destination's [WorkspaceViewModel], which takes its stack from the route argument.
  */
 @Composable
 fun StackTaggerNavHost(
     homeViewModelFactory: ViewModelProvider.Factory,
-    onAppendPhotosPicked: (List<Uri>) -> Unit,
-    workspaceContent: @Composable (
-        stackId: String,
-        onBack: () -> Unit,
-        onPickPhotosToAppend: () -> Unit,
-        showMessage: (String) -> Unit
-    ) -> Unit,
+    workspaceViewModelFactory: ViewModelProvider.Factory,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -67,9 +61,10 @@ fun StackTaggerNavHost(
         messageScope.launch { snackbarHostState.showSnackbar(message) }
     }
 
-    // After process death the result arrives before the graph is composed, so the picked
-    // photos wait here until the home destination hands them to its ViewModel.
+    // After process death a result arrives before the graph is composed, so the picked
+    // photos wait here until the destination hands them to its ViewModel.
     var photosForNewStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var photosToAppend by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val newStackPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
@@ -78,7 +73,7 @@ fun StackTaggerNavHost(
     val appendPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
-        if (uris.isNotEmpty()) onAppendPhotosPicked(uris)
+        if (uris.isNotEmpty()) photosToAppend = uris.map(Uri::toString)
     }
 
     Scaffold(
@@ -116,16 +111,23 @@ fun StackTaggerNavHost(
                 arguments = listOf(
                     navArgument(StackTaggerRoutes.STACK_ID_ARG) { type = NavType.StringType }
                 )
-            ) { backStackEntry ->
-                val stackId = backStackEntry.arguments?.getString(StackTaggerRoutes.STACK_ID_ARG)
-                if (stackId != null) {
-                    workspaceContent(
-                        stackId,
-                        { navController.popBackStack(StackTaggerRoutes.HOME, inclusive = false) },
-                        { appendPicker.launch(imageOnlyRequest()) },
-                        showMessage
-                    )
+            ) {
+                val workspaceViewModel: WorkspaceViewModel =
+                    viewModel(factory = workspaceViewModelFactory)
+                LaunchedEffect(photosToAppend) {
+                    if (photosToAppend.isNotEmpty()) {
+                        workspaceViewModel.appendPhotos(photosToAppend)
+                        photosToAppend = emptyList()
+                    }
                 }
+                WorkspaceRoute(
+                    viewModel = workspaceViewModel,
+                    onBack = {
+                        navController.popBackStack(StackTaggerRoutes.HOME, inclusive = false)
+                    },
+                    onPickPhotosToAppend = { appendPicker.launch(imageOnlyRequest()) },
+                    showMessage = showMessage
+                )
             }
         }
     }

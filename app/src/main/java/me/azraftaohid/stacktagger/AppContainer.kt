@@ -16,6 +16,7 @@ import me.azraftaohid.stacktagger.domain.SettingsRepository
 import me.azraftaohid.stacktagger.domain.StackExporter
 import me.azraftaohid.stacktagger.domain.StackRepository
 import me.azraftaohid.stacktagger.ui.home.StacksHomeViewModel
+import me.azraftaohid.stacktagger.ui.workspace.WorkspaceViewModel
 
 /** The app's long-lived objects and ViewModel factories, built once by [StackTaggerApp]. */
 class AppContainer(context: Context) {
@@ -46,6 +47,17 @@ class AppContainer(context: Context) {
             StacksHomeViewModel(
                 savedStateHandle = createSavedStateHandle(),
                 repository = stackRepository,
+                demoAvailable = demoAvailable
+            )
+        }
+    }
+
+    val workspaceViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            WorkspaceViewModel(
+                savedStateHandle = createSavedStateHandle(),
+                repository = stackRepository,
+                exporter = stackExporter,
                 demoAvailable = demoAvailable
             )
         }

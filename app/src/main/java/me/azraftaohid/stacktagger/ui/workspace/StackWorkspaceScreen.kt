@@ -1,4 +1,4 @@
-package me.azraftaohid.stacktagger.ui.screens
+package me.azraftaohid.stacktagger.ui.workspace
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -73,6 +73,7 @@ fun StackWorkspaceScreen(
     stack: ImageStack,
     activeImage: StackImage,
     activeImageTags: List<TagItem>,
+    tagCountsByImageId: Map<String, Int>,
     demoAvailable: Boolean,
     onBack: () -> Unit,
     onSelectImage: (String) -> Unit,
@@ -206,6 +207,7 @@ fun StackWorkspaceScreen(
             BottomImageFilmstrip(
                 stack = stack,
                 activeImageId = activeImage.id,
+                tagCountsByImageId = tagCountsByImageId,
                 demoAvailable = demoAvailable,
                 showAddMenu = showAddImageMenu,
                 onToggleAddMenu = { showAddImageMenu = it },
@@ -344,6 +346,7 @@ private fun NextTagControlStrip(
 private fun BottomImageFilmstrip(
     stack: ImageStack,
     activeImageId: String,
+    tagCountsByImageId: Map<String, Int>,
     demoAvailable: Boolean,
     showAddMenu: Boolean,
     onToggleAddMenu: (Boolean) -> Unit,
@@ -366,7 +369,7 @@ private fun BottomImageFilmstrip(
             ) {
                 itemsIndexed(stack.images, key = { _, item -> item.id }) { index, img ->
                     val isSelected = img.id == activeImageId
-                    val tagCount = stack.tagsForImage(img.id).size
+                    val tagCount = tagCountsByImageId[img.id] ?: 0
                     val borderColor = if (isSelected) {
                         MaterialTheme.colorScheme.primary
                     } else {

@@ -16,6 +16,9 @@ complexity:
     # Owner-approved 2026-12-09 (MIGRATION Phase 3): one method per repository operation;
     # implementations and Room DAOs are judged by their interface, not by count.
     thresholdInInterfaces: 25
+    # Owner-approved 2026-12-10 (MIGRATION Phase 5): one ViewModel per destination keeps one
+    # public method per user action, so a destination's ViewModel may exceed the default 11.
+    thresholdInClasses: 25
     ignoreOverridden: true
     ignoreAnnotated: ['Dao']
 coroutines:
