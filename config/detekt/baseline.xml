@@ -3,7 +3,6 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ComplexCondition:ZoomableTaggingCanvas.kt$viewportWidth &lt;= 0f || viewportHeight &lt;= 0f || imageWidth &lt;= 0f || imageHeight &lt;= 0f</ID>
-    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable fun StackTaggerRoot(viewModel: StackViewModel = viewModel())</ID>
     <ID>CyclomaticComplexMethod:TagBadgeComposable.kt$@Composable fun TagBadgeVisual( label: String, style: TagStyle, metrics: TagRenderMetrics, isBeingDragged: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:ZoomableTaggingCanvas.kt$@Composable fun ZoomableTaggingCanvas( activeImage: StackImage, tags: List&lt;TagItem&gt;, onPlaceTagAtNormalized: (Float, Float) -&gt; Unit, onTagClicked: (TagItem) -&gt; Unit, onTagMoved: (String, Float, Float) -&gt; Unit, modifier: Modifier = Modifier )</ID>
     <ID>LargeClass:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
