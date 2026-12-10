@@ -50,6 +50,21 @@ class SequenceFormatterTest {
     }
 
     @Test
+    fun `alphabetic labels roll over from Z to AA`() {
+        val upper = IncrementConfig(prefix = "zone-", strategy = IncrementStrategy.ALPHABETIC_UPPER)
+        assertEquals("zone-Z", SequenceFormatter.format(26, upper))
+        assertEquals("zone-AA", SequenceFormatter.format(27, upper))
+        val lower =
+            IncrementConfig(
+                prefix = "",
+                suffix = ")",
+                strategy = IncrementStrategy.ALPHABETIC_LOWER
+            )
+        assertEquals("z)", SequenceFormatter.format(26, lower))
+        assertEquals("aa)", SequenceFormatter.format(27, lower))
+    }
+
+    @Test
     fun `alphabetic counter floor is one and numeric floor is zero`() {
         assertEquals(1, SequenceFormatter.counterFloor(IncrementStrategy.ALPHABETIC_UPPER))
         assertEquals(1, SequenceFormatter.counterFloor(IncrementStrategy.ALPHABETIC_LOWER))

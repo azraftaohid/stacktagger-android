@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -231,4 +232,70 @@ class CounterTransactionTest {
         assertEquals(1, counter("s"))
         assertEquals(1, counter("t"))
     }
+
+    @Test
+    fun `renumber across photos keeps custom labels but shifts their sequence`() = runBlocking {
+        createStack(config = IncrementConfig(prefix = "bag-", startValue = 1, stepValue = 1))
+        val first = dao.placeTag("s", "a", 0.2f, 0.3f, now = 1L)!!
+        dao.placeTag("s", "b", 0.4f, 0.5f, now = 2L)
+        val third = dao.placeTag("s", "b", 0.6f, 0.7f, now = 3L)!!
+        dao.updateTag(third.copy(label = "FRAGILE-VIP", isCustomLabel = true))
+
+        dao.deleteTag("s", first.id, renumberSubsequent = true)
+
+        val tags = dao.getTagsForStackOrdered("s")
+        assertEquals(listOf("bag-01", "FRAGILE-VIP"), tags.map { it.label })
+        assertEquals(listOf(1, 2), tags.map { it.sequenceNumber })
+        assertEquals(3, counter())
+    }
+
+    @Test
+    fun `sequence change relabels only the selected format variations`() = runBlocking {
+        val bag = IncrementConfig(prefix = "bag-", strategy = IncrementStrategy.NUMERIC_PADDED_2)
+        val box = IncrementConfig(prefix = "box-", strategy = IncrementStrategy.ALPHABETIC_UPPER)
+        createStack(config = box, counter = 3, images = listOf("a"))
+        dao.insertTag(storedTag("t1", "bag-01", 1, bag))
+        dao.insertTag(storedTag("t2", "box-B", 2, box))
+
+        val newConfig = IncrementConfig(
+            prefix = "item_",
+            suffix = "#x",
+            strategy = IncrementStrategy.NUMERIC_PADDED_3
+        )
+        val updated = dao.applySequenceChanges(
+            stackId = "s",
+            newConfig = newConfig,
+            newCounterValue = 3,
+            selectedVariationsToUpdate = setOf(
+                SequenceFormatVariation("bag-", "", IncrementStrategy.NUMERIC_PADDED_2)
+            ),
+            newPreference = RetroactiveStylePreference.APPLY_TO_ALL_EXISTING
+        )
+
+        assertEquals(1, updated)
+        assertEquals(
+            listOf("item_001#x", "box-B"),
+            dao.getTagsForStackOrdered("s").map { it.label }
+        )
+        assertEquals(
+            RetroactiveStylePreference.APPLY_TO_ALL_EXISTING,
+            dao.getStack("s")!!.retroactiveSequencePreference
+        )
+    }
+
+    private fun storedTag(id: String, label: String, sequence: Int, config: IncrementConfig) =
+        TagItemEntity(
+            id = id,
+            imageId = "a",
+            stackId = "s",
+            label = label,
+            sequenceNumber = sequence,
+            normalizedX = 0.5f,
+            normalizedY = 0.5f,
+            style = TagStyle(),
+            incrementConfigSnapshot = config,
+            isCustomLabel = false,
+            createdAt = sequence.toLong(),
+            placementOrder = sequence.toLong()
+        )
 }
