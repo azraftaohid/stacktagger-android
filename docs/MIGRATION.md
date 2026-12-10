@@ -155,7 +155,7 @@ Manual: S0; the 6.1 checks on a signed release build.
 **Scope:** `viewmodel/`, `ui/components/`, `ui/screens/`, any remaining legacy files, launcher-icon resources (7.5 only), `ArchitectureBoundaryTest.kt`, `config/detekt/baseline.xml`, `app/build.gradle.kts` lint block, `app/src/{test,androidTest}/**/Example*.kt`, `AGENTS.md`. **Untouched:** behaviour.
 
 **Checklist**
-- [ ] **7.1 Delete legacy.** Remove `StackViewModel` and the `viewmodel`, `ui/components`, `ui/screens` packages once nothing references them. `LEGACY_EXEMPT_FILES` becomes empty; delete it. *Exit:* phase gate commands.
+- [x] **7.1 Delete legacy.** Remove `StackViewModel` and the `viewmodel`, `ui/components`, `ui/screens` packages once nothing references them. `LEGACY_EXEMPT_FILES` becomes empty; delete it. *Exit:* phase gate commands.
 - [ ] **7.2 Detekt baseline to zero.** Fix the remaining issues (named constants for `MagicNumber`, specific exception types for `TooGenericExceptionCaught`/`SwallowedException`, size/complexity), then delete `config/detekt/baseline.xml` and its config reference. *Exit:* `./gradlew detekt`.
 - [ ] **7.3 Lint debt: `UseKtx`.** Fix the remaining `UseKtx` hits and remove it from the gate-debt list. *Exit:* `./gradlew lintDebug`.
 - [ ] **7.4 Tests.** Replace `ExampleUnitTest`/`ExampleRobolectricTest`/`ExampleInstrumentedTest` with tests in their target packages (the 2 DAO scenarios already live on from 3.4); confirm every §4.7 row has coverage. *Exit:* `./gradlew testDebugUnitTest`.

@@ -100,7 +100,6 @@ class ArchitectureBoundaryTest {
     @Test
     fun `src main contains no printStackTrace localizedMessage or println`() {
         val mainSources = loadSources(listOf(MAIN_SOURCE_SET))
-            .filterNot { it.repoPath in LEGACY_EXEMPT_FILES }
         val violations = findTokenViolations(mainSources, FORBIDDEN_MAIN_TOKENS) { token ->
             "forbidden call '$token'"
         }
@@ -149,7 +148,6 @@ class ArchitectureBoundaryTest {
         val marker = "/$PACKAGE_PATH/$subpackagePath/"
         return loadSources(SOURCE_SETS)
             .filter { it.repoPath.contains(marker) }
-            .filterNot { it.repoPath in LEGACY_EXEMPT_FILES }
     }
 
     private fun activeSourcesInRootPackage(): List<SourceFile> {
@@ -164,7 +162,6 @@ class ArchitectureBoundaryTest {
                     !remainder.contains('/')
                 }
             }
-            .filterNot { it.repoPath in LEGACY_EXEMPT_FILES }
     }
 
     private fun loadSources(sourceSets: List<String>): List<SourceFile> {
@@ -356,8 +353,5 @@ class ArchitectureBoundaryTest {
             "createDemoStack",
             "appendDemoImage"
         )
-
-        // Transitional exempt list: may only shrink as files are refactored or deleted.
-        private val LEGACY_EXEMPT_FILES = emptySet<String>()
     }
 }
