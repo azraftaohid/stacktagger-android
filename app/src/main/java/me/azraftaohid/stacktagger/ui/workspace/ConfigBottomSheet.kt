@@ -1,4 +1,4 @@
-package me.azraftaohid.stacktagger.ui.components
+package me.azraftaohid.stacktagger.ui.workspace
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.components.TagBadgeVisual
 import me.azraftaohid.stacktagger.ui.theme.TagPresetColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,25 +77,35 @@ fun ConfigBottomSheet(
     onApplyTagStyle: (TagStyle) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    var selectedTab by rememberSaveable(initialTab) {
+        mutableIntStateOf(initialTab.coerceIn(0, 1))
+    }
 
-    var prefix by remember(stack.id) { mutableStateOf(stack.incrementConfig.prefix) }
-    var suffix by remember(stack.id) { mutableStateOf(stack.incrementConfig.suffix) }
-    var strategy by remember(stack.id) { mutableStateOf(stack.incrementConfig.strategy) }
-    var currentValText by remember(stack.id, stack.currentCounterValue) {
+    var prefix by rememberSaveable(stack.id) { mutableStateOf(stack.incrementConfig.prefix) }
+    var suffix by rememberSaveable(stack.id) { mutableStateOf(stack.incrementConfig.suffix) }
+    var strategy by rememberSaveable(stack.id) { mutableStateOf(stack.incrementConfig.strategy) }
+    var currentValText by rememberSaveable(stack.id, stack.currentCounterValue) {
         mutableStateOf(stack.currentCounterValue.toString())
     }
-    var stepValText by remember(stack.id) {
+    var stepValText by rememberSaveable(stack.id) {
         mutableStateOf(stack.incrementConfig.stepValue.toString())
     }
 
     val initialStyle = stack.currentDefaultStyle
-    var sizeScale by remember(stack.id) { mutableFloatStateOf(initialStyle.sizeScale) }
-    var shapeStyle by remember(stack.id) { mutableStateOf(initialStyle.shapeStyle) }
-    var bgColorArgb by remember(stack.id) { mutableLongStateOf(initialStyle.backgroundColorArgb) }
-    var bgAlpha by remember(stack.id) { mutableFloatStateOf(initialStyle.backgroundAlpha) }
-    var textColorArgb by remember(stack.id) { mutableLongStateOf(initialStyle.textColorArgb) }
-    var borderColorArgb by remember(stack.id) { mutableLongStateOf(initialStyle.borderColorArgb) }
+    var sizeScale by rememberSaveable(stack.id) { mutableFloatStateOf(initialStyle.sizeScale) }
+    var shapeStyle by rememberSaveable(stack.id) { mutableStateOf(initialStyle.shapeStyle) }
+    var bgColorArgb by rememberSaveable(stack.id) {
+        mutableLongStateOf(initialStyle.backgroundColorArgb)
+    }
+    var bgAlpha by rememberSaveable(stack.id) {
+        mutableFloatStateOf(initialStyle.backgroundAlpha)
+    }
+    var textColorArgb by rememberSaveable(stack.id) {
+        mutableLongStateOf(initialStyle.textColorArgb)
+    }
+    var borderColorArgb by rememberSaveable(stack.id) {
+        mutableLongStateOf(initialStyle.borderColorArgb)
+    }
 
     val draftConfig = IncrementConfig(
         prefix = prefix,
@@ -102,7 +114,11 @@ fun ConfigBottomSheet(
         stepValue = max(1, stepValText.toIntOrNull() ?: 1),
         strategy = strategy
     )
-    val parsedCounter = max(0, currentValText.toIntOrNull() ?: stack.currentCounterValue)
+    // Alphabetic strategies floor the counter at 1, so "0" and "1" never both preview as "A".
+    val parsedCounter = SequenceFormatter.clampCounter(
+        currentValText.toIntOrNull() ?: stack.currentCounterValue,
+        strategy
+    )
     val previewSequence = SequenceFormatter.previewSequence(draftConfig, parsedCounter, count = 4)
 
     val draftStyle = TagStyle(

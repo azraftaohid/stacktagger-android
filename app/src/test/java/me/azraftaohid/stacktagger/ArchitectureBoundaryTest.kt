@@ -358,8 +358,6 @@ class ArchitectureBoundaryTest {
         )
 
         // Transitional exempt list: may only shrink as files are refactored or deleted.
-        private val LEGACY_EXEMPT_FILES = setOf(
-            "app/src/main/java/me/azraftaohid/stacktagger/ui/components/StackDialogs.kt"
-        )
+        private val LEGACY_EXEMPT_FILES = emptySet<String>()
     }
 }

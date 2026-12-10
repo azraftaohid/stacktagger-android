@@ -12,13 +12,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import me.azraftaohid.stacktagger.domain.model.ExportResult
-import me.azraftaohid.stacktagger.ui.components.ConfigBottomSheet
-import me.azraftaohid.stacktagger.ui.components.ExportBottomSheet
-import me.azraftaohid.stacktagger.ui.components.PhotoImportProgressDialog
-import me.azraftaohid.stacktagger.ui.components.RetroactiveSequenceConfirmationDialog
-import me.azraftaohid.stacktagger.ui.components.RetroactiveStyleConfirmationDialog
-import me.azraftaohid.stacktagger.ui.components.StackSettingsDialog
-import me.azraftaohid.stacktagger.ui.components.TagInspectorDialog
 
 /** The `workspace/{stackId}` destination: binds [WorkspaceViewModel] to the screen and dialogs. */
 @Composable
@@ -131,19 +124,16 @@ private fun WorkspaceDialogs(uiState: WorkspaceUiState, viewModel: WorkspaceView
             onClearAllTags = viewModel::clearAllTags
         )
 
-        WorkspaceDialog.Export -> uiState.activeImage?.let { activeImage ->
-            ExportBottomSheet(
-                stack = stack,
-                activeImageTitle = activeImage.title,
-                isBusy = uiState.isBusyExporting,
-                onDismiss = viewModel::dismissDialog,
-                onSaveCurrentImageToGallery = { viewModel.export(ExportAction.SAVE_CURRENT) },
-                onSaveEntireStackToGallery = { viewModel.export(ExportAction.SAVE_ALL) },
-                onShareCurrentImage = { viewModel.export(ExportAction.SHARE_CURRENT) },
-                onShareEntireStack = { viewModel.export(ExportAction.SHARE_ALL) },
-                onExportCsvSummary = { viewModel.export(ExportAction.CSV) }
-            )
-        }
+        WorkspaceDialog.Export -> ExportBottomSheet(
+            stack = stack,
+            isBusy = uiState.isBusyExporting,
+            onDismiss = viewModel::dismissDialog,
+            onSaveCurrentImageToGallery = { viewModel.export(ExportAction.SAVE_CURRENT) },
+            onSaveEntireStackToGallery = { viewModel.export(ExportAction.SAVE_ALL) },
+            onShareCurrentImage = { viewModel.export(ExportAction.SHARE_CURRENT) },
+            onShareEntireStack = { viewModel.export(ExportAction.SHARE_ALL) },
+            onExportCsvSummary = { viewModel.export(ExportAction.CSV) }
+        )
 
         null -> Unit
     }

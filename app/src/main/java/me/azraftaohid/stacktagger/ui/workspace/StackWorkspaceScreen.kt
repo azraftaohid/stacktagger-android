@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,6 @@ import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
-import me.azraftaohid.stacktagger.ui.components.QuickCounterAdjustDialog
 import me.azraftaohid.stacktagger.ui.components.ZoomableTaggingCanvas
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,11 +92,11 @@ fun StackWorkspaceScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var showQuickCounterDialog by remember { mutableStateOf(false) }
+    var showQuickCounterDialog by rememberSaveable { mutableStateOf(false) }
     var showAddImageMenu by remember { mutableStateOf(false) }
 
     if (showQuickCounterDialog) {
-        QuickCounterAdjustDialog(
+        QuickCounterDialog(
             currentCounterValue = stack.currentCounterValue,
             formattedPreview = stack.nextFormattedLabel,
             onDismiss = { showQuickCounterDialog = false },

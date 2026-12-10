@@ -10,6 +10,5 @@
     <ID>MagicNumber:StackViewModel.kt$StackViewModel$5000</ID>
     <ID>MatchingDeclarationName:TagBadgeComposable.kt$MeasuredTagDimensions</ID>
     <ID>TooManyFunctions:StackViewModel.kt$StackViewModel : AndroidViewModel</ID>
-    <ID>UnusedParameter:StackDialogs.kt$activeImageTitle: String</ID>
   </CurrentIssues>
 </SmellBaseline>
