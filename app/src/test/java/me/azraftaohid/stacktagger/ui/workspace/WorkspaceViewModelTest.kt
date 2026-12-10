@@ -344,6 +344,76 @@ class WorkspaceViewModelTest {
         assertFalse(vm.uiState.value.isBusyExporting)
     }
 
+    @Test
+    fun `remove-photo dialog offers renumbering only when later tags remain elsewhere`() = runTest {
+        // Section 3.D2 layout: tags 1,2 on photo A placed before 3,4 on photo B.
+        repository.stacks.value = mapOf(
+            STACK_ID to stack().copy(tags = stack().tags + tag("t4", IMAGE_B, order = 4))
+        )
+        val vm = viewModel()
+
+        vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_A))
+        val removeA = checkNotNull(vm.uiState.value.removeImagePrompt)
+        assertEquals(IMAGE_A, removeA.image.id)
+        assertEquals(2, removeA.tagCount)
+        assertTrue(removeA.offersRenumber)
+
+        vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_B))
+        val removeB = checkNotNull(vm.uiState.value.removeImagePrompt)
+        assertEquals(2, removeB.tagCount)
+        assertFalse(removeB.offersRenumber)
+    }
+
+    @Test
+    fun `remove-photo passes the user's renumber choice through`() = runTest {
+        val vm = viewModel()
+        val events = messagesOf(vm)
+
+        vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_A))
+        vm.removeImage(IMAGE_A, renumberSubsequent = true)
+        vm.removeImage(IMAGE_A, renumberSubsequent = false)
+
+        assertEquals(
+            listOf(
+                FakeStackRepository.RemoveImageCall(STACK_ID, IMAGE_A, renumber = true),
+                FakeStackRepository.RemoveImageCall(STACK_ID, IMAGE_A, renumber = false)
+            ),
+            repository.removeImageCalls
+        )
+        assertNull(vm.uiState.value.dialog)
+        assertEquals(
+            WorkspaceEvent.ShowMessage("Removed \"Photo A\" & re-numbered"),
+            events.first()
+        )
+    }
+
+    @Test
+    fun `removing the selected photo selects its neighbour`() = runTest {
+        val handle = handle(selectedImageId = IMAGE_A)
+        val vm = viewModel(handle)
+
+        vm.removeImage(IMAGE_A, renumberSubsequent = false)
+
+        assertEquals(IMAGE_B, handle.get<String>(WorkspaceViewModel.KEY_SELECTED_IMAGE_ID))
+    }
+
+    @Test
+    fun `the last photo of a stack cannot be removed`() = runTest {
+        repository.stacks.value = mapOf(
+            STACK_ID to stack().copy(
+                images = listOf(image(IMAGE_A, order = 0)),
+                tags = listOf(tag("t1", IMAGE_A, order = 1))
+            )
+        )
+        val vm = viewModel()
+
+        vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_A))
+        vm.removeImage(IMAGE_A, renumberSubsequent = false)
+
+        assertNull(vm.uiState.value.removeImagePrompt)
+        assertTrue(repository.removeImageCalls.isEmpty())
+    }
+
     private fun setPreferences(
         style: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
         sequence: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS

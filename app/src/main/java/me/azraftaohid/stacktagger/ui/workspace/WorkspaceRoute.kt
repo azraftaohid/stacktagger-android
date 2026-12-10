@@ -37,6 +37,9 @@ fun WorkspaceRoute(
             onSelectImage = viewModel::selectImage,
             onAddGalleryImages = onPickPhotosToAppend,
             onAddDemoAngle = viewModel::addSamplePhoto,
+            onRemoveImage = { imageId ->
+                viewModel.showDialog(WorkspaceDialog.RemoveImage(imageId))
+            },
             onPlaceTagAtNormalized = viewModel::placeTag,
             onUndoLastTag = viewModel::undoLastTag,
             onTagClicked = { tag -> viewModel.showDialog(WorkspaceDialog.TagInspector(tag.id)) },
@@ -134,6 +137,14 @@ private fun WorkspaceDialogs(uiState: WorkspaceUiState, viewModel: WorkspaceView
             onShareEntireStack = { viewModel.export(ExportAction.SHARE_ALL) },
             onExportCsvSummary = { viewModel.export(ExportAction.CSV) }
         )
+
+        is WorkspaceDialog.RemoveImage -> uiState.removeImagePrompt?.let { prompt ->
+            RemoveImageDialog(
+                prompt = prompt,
+                onRemove = { renumber -> viewModel.removeImage(dialog.imageId, renumber) },
+                onDismiss = viewModel::dismissDialog
+            )
+        }
 
         null -> Unit
     }

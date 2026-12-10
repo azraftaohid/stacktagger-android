@@ -307,6 +307,32 @@ class WorkspaceViewModel(
         }
     }
 
+    /**
+     * Removes a photo with its tags; [renumberSubsequent] is the user's answer when tags on other
+     * photos were placed after them. The last photo of a stack cannot be removed.
+     */
+    fun removeImage(imageId: String, renumberSubsequent: Boolean) {
+        val state = uiState.value
+        val stack = state.stack ?: return
+        val prompt = removeImagePromptOf(stack, imageId) ?: return
+        val images = stack.images
+        viewModelScope.launch {
+            val removed = repository.removeImage(stackId, imageId, renumberSubsequent)
+            dismissDialog()
+            if (!removed) {
+                send("Could not remove the photo.")
+                return@launch
+            }
+            if (state.activeImage?.id == imageId) {
+                val index = images.indexOfFirst { it.id == imageId }
+                val neighbour = images.getOrNull(index + 1) ?: images.getOrNull(index - 1)
+                neighbour?.let { selectImage(it.id) }
+            }
+            val mode = if (renumberSubsequent) " & re-numbered" else ""
+            send("Removed \"${prompt.image.title}\"$mode")
+        }
+    }
+
     fun export(action: ExportAction) {
         val state = uiState.value
         val stack = state.stack ?: return

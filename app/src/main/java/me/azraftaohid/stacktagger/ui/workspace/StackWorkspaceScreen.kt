@@ -1,9 +1,11 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Palette
@@ -78,6 +81,7 @@ fun StackWorkspaceScreen(
     onSelectImage: (String) -> Unit,
     onAddGalleryImages: () -> Unit,
     onAddDemoAngle: () -> Unit,
+    onRemoveImage: (imageId: String) -> Unit,
     onPlaceTagAtNormalized: (Float, Float) -> Unit,
     onUndoLastTag: () -> Unit,
     onTagClicked: (TagItem) -> Unit,
@@ -218,7 +222,8 @@ fun StackWorkspaceScreen(
                 onAddDemoAngle = {
                     showAddImageMenu = false
                     onAddDemoAngle()
-                }
+                },
+                onRemoveImage = onRemoveImage
             )
         }
     }
@@ -341,6 +346,7 @@ private fun NextTagControlStrip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BottomImageFilmstrip(
     stack: ImageStack,
@@ -351,8 +357,13 @@ private fun BottomImageFilmstrip(
     onToggleAddMenu: (Boolean) -> Unit,
     onSelectImage: (String) -> Unit,
     onAddGalleryImages: () -> Unit,
-    onAddDemoAngle: () -> Unit
+    onAddDemoAngle: () -> Unit,
+    onRemoveImage: (imageId: String) -> Unit
 ) {
+    // The photo whose long-press menu is open.
+    var menuImageId by remember { mutableStateOf<String?>(null) }
+    val canRemoveImages = stack.images.size > 1
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
@@ -375,64 +386,82 @@ private fun BottomImageFilmstrip(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .width(92.dp)
-                            .height(66.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF0E1116))
-                            .border(
-                                width = if (isSelected) 2.5.dp else 1.dp,
-                                color = borderColor,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clickable { onSelectImage(img.id) }
-                            .testTag("filmstrip_image_${index + 1}")
-                    ) {
-                        AsyncImage(
-                            model = File(img.localPath),
-                            contentDescription = img.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        Surface(
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color(0xBB111418)
-                            },
-                            shape = RoundedCornerShape(bottomEnd = 8.dp),
-                            modifier = Modifier.align(Alignment.TopStart)
-                        ) {
-                            Text(
-                                text = "#${index + 1}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    Color.White
-                                },
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-
-                        Surface(
-                            color = Color(0xCC111418),
-                            shape = RoundedCornerShape(6.dp),
+                    Box {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(4.dp)
+                                .width(92.dp)
+                                .height(66.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF0E1116))
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = borderColor,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .combinedClickable(
+                                    onClick = { onSelectImage(img.id) },
+                                    onLongClick = { menuImageId = img.id }
+                                )
+                                .testTag("filmstrip_image_${index + 1}")
                         ) {
-                            Text(
-                                text = "$tagCount",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = if (tagCount > 0) Color(0xFFFF8A57) else Color(0xFF9AA4B2),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            AsyncImage(
+                                model = File(img.localPath),
+                                contentDescription = img.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
+
+                            Surface(
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color(0xBB111418)
+                                },
+                                shape = RoundedCornerShape(bottomEnd = 8.dp),
+                                modifier = Modifier.align(Alignment.TopStart)
+                            ) {
+                                Text(
+                                    text = "#${index + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        Color.White
+                                    },
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+
+                            Surface(
+                                color = Color(0xCC111418),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp)
+                            ) {
+                                Text(
+                                    text = "$tagCount",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (tagCount > 0) {
+                                        Color(0xFFFF8A57)
+                                    } else {
+                                        Color(0xFF9AA4B2)
+                                    },
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
+                        ImageActionsMenu(
+                            expanded = menuImageId == img.id,
+                            canRemove = canRemoveImages,
+                            onRemove = {
+                                menuImageId = null
+                                onRemoveImage(img.id)
+                            },
+                            onDismiss = { menuImageId = null }
+                        )
                     }
                 }
 
@@ -502,5 +531,34 @@ private fun BottomImageFilmstrip(
                 }
             }
         }
+    }
+}
+
+/** Long-press menu of a filmstrip photo. The last photo cannot be removed (delete the stack). */
+@Composable
+private fun ImageActionsMenu(
+    expanded: Boolean,
+    canRemove: Boolean,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = {
+                Column {
+                    Text("Remove photo")
+                    if (!canRemove) {
+                        Text(
+                            text = "The last photo can't be removed. Delete the stack instead.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+            onClick = onRemove,
+            enabled = canRemove,
+            modifier = Modifier.testTag("menu_remove_image")
+        )
     }
 }

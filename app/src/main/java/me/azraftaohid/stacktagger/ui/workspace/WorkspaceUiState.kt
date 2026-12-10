@@ -32,7 +32,15 @@ sealed interface WorkspaceDialog {
     data class RetroactiveStyle(val newStyle: TagStyle) : WorkspaceDialog
 
     data class RetroactiveSequence(val pending: PendingSequenceChange) : WorkspaceDialog
+
+    data class RemoveImage(val imageId: String) : WorkspaceDialog
 }
+
+/**
+ * What the remove-photo dialog shows: the photo, how many tags go with it, and whether tags on
+ * other photos were placed after one of them, so the user is asked about renumbering.
+ */
+data class RemoveImagePrompt(val image: StackImage, val tagCount: Int, val offersRenumber: Boolean)
 
 enum class ExportAction { SAVE_CURRENT, SAVE_ALL, SHARE_CURRENT, SHARE_ALL, CSV }
 
@@ -56,6 +64,8 @@ data class WorkspaceUiState(
     val inspectedTag: TagItem? = null,
     /** True when tags were placed after [inspectedTag], so deleting it offers renumbering. */
     val inspectedTagHasLaterTags: Boolean = false,
+    /** Set while the remove-photo dialog is open for a photo that may be removed. */
+    val removeImagePrompt: RemoveImagePrompt? = null,
     val importProgress: ImportProgressState? = null,
     val isBusyExporting: Boolean = false,
     val demoAvailable: Boolean = false
@@ -98,8 +108,25 @@ internal fun buildUiState(
         inspectedTag = inspectedTag,
         inspectedTagHasLaterTags = inspectedTag != null &&
             stack?.tags.orEmpty().any { it.placementOrder > inspectedTag.placementOrder },
+        removeImagePrompt = (state.dialog as? WorkspaceDialog.RemoveImage)?.let { dialog ->
+            stack?.let { removeImagePromptOf(it, dialog.imageId) }
+        },
         importProgress = state.importProgress,
         isBusyExporting = state.isBusyExporting,
         demoAvailable = demoAvailable
+    )
+}
+
+/** Null when [imageId] is not in [stack] or is its last photo, which cannot be removed. */
+internal fun removeImagePromptOf(stack: ImageStack, imageId: String): RemoveImagePrompt? {
+    val image = stack.images.find { it.id == imageId }
+    if (image == null || stack.images.size <= 1) return null
+    val (removed, remaining) = stack.tags.partition { it.imageId == imageId }
+    val firstRemovedOrder = removed.minOfOrNull { it.placementOrder }
+    return RemoveImagePrompt(
+        image = image,
+        tagCount = removed.size,
+        offersRenumber = firstRemovedOrder != null &&
+            remaining.any { it.placementOrder > firstRemovedOrder }
     )
 }
