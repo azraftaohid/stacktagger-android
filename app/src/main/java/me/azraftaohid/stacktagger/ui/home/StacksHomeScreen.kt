@@ -1,4 +1,4 @@
-package me.azraftaohid.stacktagger.ui.screens
+package me.azraftaohid.stacktagger.ui.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,6 +27,7 @@ import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,14 +35,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,21 +54,74 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import me.azraftaohid.stacktagger.R
-import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.StackSummary
+
+/**
+ * The `home` destination: binds [StacksHomeScreen] and its dialogs to [viewModel]. Events are
+ * collected only while the destination is at least STARTED.
+ */
+@Composable
+fun StacksHomeRoute(
+    viewModel: StacksHomeViewModel,
+    onOpenStack: (stackId: String) -> Unit,
+    onPickPhotosForNewStack: () -> Unit,
+    showMessage: (String) -> Unit
+) {
+    val stacks by viewModel.stacks.collectAsStateWithLifecycle()
+    val isCreateDialogOpen by viewModel.isCreateDialogOpen.collectAsStateWithLifecycle()
+    val importProgress by viewModel.importProgress.collectAsStateWithLifecycle()
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.events.collect { event ->
+                when (event) {
+                    is HomeEvent.ShowMessage -> showMessage(event.message)
+                    is HomeEvent.OpenStack -> onOpenStack(event.stackId)
+                }
+            }
+        }
+    }
+
+    StacksHomeScreen(
+        stacks = stacks,
+        demoAvailable = viewModel.demoAvailable,
+        onOpenStack = onOpenStack,
+        onOpenNewStackDialog = viewModel::openCreateDialog,
+        onCreateDemoStack = viewModel::loadSampleStack,
+        onDeleteStack = viewModel::deleteStack
+    )
+
+    if (isCreateDialogOpen) {
+        CreateStackDialog(
+            demoAvailable = viewModel.demoAvailable,
+            onDismiss = viewModel::dismissCreateDialog,
+            onPickFromGallery = { name, prefix, startValue ->
+                viewModel.saveDraftAndClose(name, prefix, startValue)
+                onPickPhotosForNewStack()
+            },
+            onCreateWithDemoImages = viewModel::loadSampleStack
+        )
+    }
+
+    importProgress?.let { ImportProgressDialog(progress = it) }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StacksHomeScreen(
-    stacks: List<ImageStack>,
+    stacks: List<StackSummary>,
     demoAvailable: Boolean,
     onOpenStack: (String) -> Unit,
     onOpenNewStackDialog: () -> Unit,
@@ -269,9 +324,51 @@ private fun EmptyStacksHeroCard(
 }
 
 @Composable
-private fun StackSummaryCard(stack: ImageStack, onClick: () -> Unit, onDelete: () -> Unit) {
-    val dateFormat = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
-    val formattedDate = dateFormat.format(Date(stack.createdAt))
+private fun ImportProgressDialog(progress: HomeImportProgress) {
+    val fraction = if (progress.total > 0) {
+        (progress.current.toFloat() / progress.total.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    AlertDialog(
+        onDismissRequest = { /* Non-dismissible while importing */ },
+        title = {
+            Text(
+                text = "Loading Photos",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = progress.label,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .testTag("import_photos_progress_bar")
+                )
+            }
+        },
+        confirmButton = {}
+    )
+}
+
+@Composable
+private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete: () -> Unit) {
+    // Same output as the former "MMM d, HH:mm" pattern, without java.text.
+    val formattedDate = String.format(
+        Locale.getDefault(),
+        "%1${'$'}tb %1${'$'}te, %1${'$'}tH:%1${'$'}tM",
+        Date(stack.createdAt)
+    )
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -326,13 +423,12 @@ private fun StackSummaryCard(stack: ImageStack, onClick: () -> Unit, onDelete: (
                 }
             }
 
-            if (stack.images.isNotEmpty()) {
+            if (stack.coverImagePaths.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    stack.images.take(4).forEach { img ->
-                        val imgTagCount = stack.tagsForImage(img.id).size
+                    stack.coverImagePaths.forEachIndexed { index, path ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -341,88 +437,48 @@ private fun StackSummaryCard(stack: ImageStack, onClick: () -> Unit, onDelete: (
                                 .background(Color(0xFF0E1116))
                         ) {
                             AsyncImage(
-                                model = File(img.localPath),
-                                contentDescription = img.title,
+                                model = File(path),
+                                contentDescription = "Photo ${index + 1}",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            Surface(
-                                color = Color(0xCC111418),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(4.dp)
-                            ) {
-                                Text(
-                                    text = "$imgTagCount",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = if (imgTagCount >
-                                        0
-                                    ) {
-                                        Color(0xFFFF8A57)
-                                    } else {
-                                        Color(0xFF9AA4B2)
-                                    },
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
                         }
                     }
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Collections,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "${stack.images.size} photos",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Sell,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "${stack.tags.size} tags",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = CircleShape
-                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Collections,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(15.dp)
+                    )
                     Text(
-                        text = "Next: ${stack.nextFormattedLabel}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        text = "${stack.imageCount} photos",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Sell,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "${stack.tagCount} tags",
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }

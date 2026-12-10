@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -779,105 +778,4 @@ fun ExportBottomSheet(
             Spacer(modifier = Modifier.height(6.dp))
         }
     }
-}
-
-/**
- * Fixed CreateNewStackDialog: Places Choose Photos, Load Sample Stack, and Cancel inside
- * a single vertical Column (with dismissButton = null) so buttons never overlap in M3 AlertDialogFlowRow.
- */
-@Composable
-fun CreateNewStackDialog(
-    demoAvailable: Boolean,
-    onDismiss: () -> Unit,
-    onPickFromGallery: (name: String, prefix: String, startValue: Int) -> Unit,
-    onCreateWithDemoImages: () -> Unit
-) {
-    var stackName by remember { mutableStateOf("Inventory") }
-    var prefix by remember { mutableStateOf("bag-") }
-    var startValText by remember { mutableStateOf("1") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "New Stack",
-                style = MaterialTheme.typography.headlineSmall
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = stackName,
-                    onValueChange = { stackName = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_new_stack_name")
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = prefix,
-                        onValueChange = { prefix = it },
-                        label = { Text("Prefix") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_new_stack_prefix")
-                    )
-                    OutlinedTextField(
-                        value = startValText,
-                        onValueChange = { startValText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("Start #") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier
-                            .weight(0.8f)
-                            .testTag("input_new_stack_start")
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Button(
-                    onClick = {
-                        val startNum = startValText.toIntOrNull() ?: 1
-                        onPickFromGallery(stackName, prefix, startNum)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_pick_gallery_images")
-                ) {
-                    Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Choose Photos")
-                }
-                if (demoAvailable) {
-                    OutlinedButton(
-                        onClick = onCreateWithDemoImages,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btn_dialog_create_demo_stack")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.create_demo_stack),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .testTag("btn_cancel_new_stack")
-                ) {
-                    Text("Cancel")
-                }
-            }
-        }
-    )
 }

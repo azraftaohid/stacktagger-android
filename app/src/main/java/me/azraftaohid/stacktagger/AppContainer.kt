@@ -1,6 +1,10 @@
 package me.azraftaohid.stacktagger
 
 import android.content.Context
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import me.azraftaohid.stacktagger.data.RoomStackRepository
 import me.azraftaohid.stacktagger.data.db.StackDatabase
 import me.azraftaohid.stacktagger.data.demo.DemoContent
@@ -11,8 +15,9 @@ import me.azraftaohid.stacktagger.data.settings.DataStoreSettingsRepository
 import me.azraftaohid.stacktagger.domain.SettingsRepository
 import me.azraftaohid.stacktagger.domain.StackExporter
 import me.azraftaohid.stacktagger.domain.StackRepository
+import me.azraftaohid.stacktagger.ui.home.StacksHomeViewModel
 
-/** The app's long-lived objects, built once by [StackTaggerApp]. Wiring only. */
+/** The app's long-lived objects and ViewModel factories, built once by [StackTaggerApp]. */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val fileStore = ImageFileStore(appContext)
@@ -35,4 +40,14 @@ class AppContainer(context: Context) {
 
     /** True only in debug builds, where sample stacks and photos can be generated. */
     val demoAvailable: Boolean = DemoContent.isAvailable
+
+    val stacksHomeViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            StacksHomeViewModel(
+                savedStateHandle = createSavedStateHandle(),
+                repository = stackRepository,
+                demoAvailable = demoAvailable
+            )
+        }
+    }
 }

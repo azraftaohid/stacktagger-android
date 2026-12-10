@@ -52,7 +52,6 @@ data class StackUiState(
     val inspectingTag: TagItem? = null,
     val isExportSheetOpen: Boolean = false,
     val isStackSettingsDialogOpen: Boolean = false,
-    val isNewStackDialogOpen: Boolean = false,
     val isBusyExporting: Boolean = false
 ) {
     val activeStack: ImageStack?
@@ -121,7 +120,6 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
                 inspectingTag = updatedInspectingTag,
                 isExportSheetOpen = internal.isExportSheetOpen,
                 isStackSettingsDialogOpen = internal.isStackSettingsDialogOpen,
-                isNewStackDialogOpen = internal.isNewStackDialogOpen,
                 isBusyExporting = internal.isBusyExporting
             )
         }.stateIn(
@@ -175,99 +173,6 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectImage(imageId: String) {
         internalState.update { it.copy(selectedImageId = imageId) }
-    }
-
-    fun setNewStackDialogOpen(open: Boolean) {
-        internalState.update { it.copy(isNewStackDialogOpen = open) }
-    }
-
-    fun createNewStackFromGallery(name: String, prefix: String, startValue: Int, uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        val cleanName = name.ifBlank { "New Stack" }
-        viewModelScope.launch {
-            internalState.update {
-                it.copy(
-                    isNewStackDialogOpen = false,
-                    importProgress = ImportProgressState(
-                        current = 1,
-                        total = uris.size,
-                        label = "Importing photos for \"$cleanName\"..."
-                    )
-                )
-            }
-            val config = IncrementConfig(
-                prefix = prefix,
-                startValue = max(0, startValue),
-                stepValue = 1
-            )
-            val created = repository.createStack(
-                name = cleanName,
-                sourceUris = uris.map(Uri::toString),
-                incrementConfig = config,
-                defaultStyle = TagStyle(),
-                onProgress = { current, total ->
-                    internalState.update { state ->
-                        state.copy(
-                            importProgress = ImportProgressState(
-                                current = current,
-                                total = total,
-                                label = "Importing photo $current of $total..."
-                            )
-                        )
-                    }
-                }
-            )
-            val stackId = created.stackId
-            if (stackId == null) {
-                internalState.update { it.copy(importProgress = null) }
-                _events.emit(UiEvent.ShowSnackbar("Could not import the selected photos."))
-                return@launch
-            }
-            internalState.update {
-                it.copy(
-                    importProgress = null,
-                    activeStackId = stackId,
-                    selectedImageId = null
-                )
-            }
-            val result = created.importResult
-            val counts = if (result.failed > 0) {
-                "${result.imported} imported, ${result.failed} failed"
-            } else {
-                "${result.imported} photos"
-            }
-            _events.emit(UiEvent.ShowSnackbar("Created \"$cleanName\" ($counts)"))
-        }
-    }
-
-    fun createSampleDemoStack(openImmediately: Boolean = true) {
-        if (!demoAvailable) return
-        viewModelScope.launch {
-            val count = uiState.value.stacks.size + 1
-            val stackId = repository.loadDemoStack(name = "Demo Stack #$count")
-                ?: return@launch
-            if (openImmediately) {
-                internalState.update {
-                    it.copy(
-                        isNewStackDialogOpen = false,
-                        activeStackId = stackId,
-                        selectedImageId = null
-                    )
-                }
-            }
-            _events.emit(UiEvent.ShowSnackbar("Sample stack loaded"))
-        }
-    }
-
-    fun deleteStack(stackId: String) {
-        viewModelScope.launch {
-            val name = uiState.value.stacks.find { it.id == stackId }?.name ?: "Stack"
-            repository.deleteStack(stackId)
-            if (internalState.value.activeStackId == stackId) {
-                closeActiveStack()
-            }
-            _events.emit(UiEvent.ShowSnackbar("Deleted \"$name\""))
-        }
     }
 
     fun appendGalleryImagesToActiveStack(uris: List<Uri>) {
@@ -788,7 +693,6 @@ class StackViewModel(application: Application) : AndroidViewModel(application) {
         val inspectingTagId: String? = null,
         val isExportSheetOpen: Boolean = false,
         val isStackSettingsDialogOpen: Boolean = false,
-        val isNewStackDialogOpen: Boolean = false,
         val isBusyExporting: Boolean = false
     )
 }
