@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -105,9 +107,6 @@ import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 
 /** Top corner radius of the bottom command dock. */
 private val DockCornerRadius = 24.dp
-
-/** Visual height of the dock's undo circle, counter capsule and Style pill. */
-private val DockControlHeight = 42.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -422,7 +421,7 @@ private fun GestureGuideDialog(onDismiss: () -> Unit) {
 }
 
 /**
- * Dock row 1: undo, the `−` / next-tag / `+` counter capsule, and the Style shortcut. Each
+ * Dock row 1: undo, the `−` / next-tag / `+` counter capsule, and the style shortcut. Each
  * control draws a 42 dp visual inside a 48 dp touch target.
  */
 @Composable
@@ -441,32 +440,13 @@ private fun StamperRow(
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(enabled = canUndo, role = Role.Button, onClick = onUndoLastTag)
-                .testTag("undo_button")
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(DockControlHeight)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .border(1.dp, colors.outlineVariant, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.Undo,
-                    contentDescription = stringResource(R.string.undo_last_tag),
-                    tint = colors.onSurface,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .alpha(if (canUndo) 1f else 0.38f)
-                )
-            }
-        }
+        DockIconButton(
+            icon = Icons.AutoMirrored.Outlined.Undo,
+            contentDescription = stringResource(R.string.undo_last_tag),
+            enabled = canUndo,
+            onClick = onUndoLastTag,
+            modifier = Modifier.testTag("undo_button")
+        )
 
         Box(
             contentAlignment = Alignment.Center,
@@ -492,13 +472,17 @@ private fun StamperRow(
                         onClick = { onAdjustCounterStep(-1) },
                         modifier = Modifier.testTag("btn_counter_minus")
                     )
+                    // No clip here: a pill-shaped clip would cut a rectangle or pin miniature's
+                    // corners. The ripple is drawn inside the miniature's own shape instead.
+                    val chipInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(min = 48.dp)
-                            .clip(CircleShape)
                             .clickable(
+                                interactionSource = chipInteraction,
+                                indication = null,
                                 role = Role.Button,
                                 onClickLabel = "Edit counter",
                                 onClick = onOpenQuickCounter
@@ -510,7 +494,8 @@ private fun StamperRow(
                     ) {
                         NextTagMiniBadge(
                             label = stack.nextFormattedLabel,
-                            style = stack.currentDefaultStyle
+                            style = stack.currentDefaultStyle,
+                            interactionSource = chipInteraction
                         )
                     }
                     CounterStepButton(
@@ -523,78 +508,11 @@ private fun StamperRow(
             }
         }
 
-        // The Style pill; the dot's faint ring keeps dark fills visible on the dark dock.
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clip(CircleShape)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = "Edit tag style",
-                    onClick = onOpenStyleTab
-                )
-                .testTag("btn_quick_style_customizer")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .heightIn(min = DockControlHeight)
-                    .clip(CircleShape)
-                    .background(colors.surfaceContainerHigh)
-                    .border(1.dp, colors.outlineVariant, CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(Color(stack.currentDefaultStyle.backgroundColorArgb))
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                )
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = null,
-                    tint = colors.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Style",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-    }
-}
-
-/**
- * A `−`/`+` counter button: the glyph stays small, the touch target is 48 dp, and TalkBack
- * reads [description] as a button instead of the bare symbol.
- */
-@Composable
-private fun CounterStepButton(
-    symbol: String,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description }
-    ) {
-        Text(
-            text = symbol,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.clearAndSetSemantics {}
+        DockIconButton(
+            icon = Icons.Outlined.Tune,
+            contentDescription = "Edit tag style",
+            onClick = onOpenStyleTab,
+            modifier = Modifier.testTag("btn_quick_style_customizer")
         )
     }
 }

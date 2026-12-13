@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -133,7 +132,6 @@ fun SettingsScreen(
                         onSelect = onMaxImportDimensionChange
                     )
                 }
-                OfflineTrustCard()
             }
         }
     }
@@ -296,32 +294,4 @@ private fun importSizeDescription(option: Int): String? = when (option) {
     3072 -> "Balanced · Sharp detail & fast export"
     4096 -> "Maximum · Best for dense wide shots"
     else -> null
-}
-
-@Composable
-private fun OfflineTrustCard() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
-            .padding(16.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Lock,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column {
-            Text("100% Offline", style = MaterialTheme.typography.titleSmall)
-            Text(
-                text = "Your photos and tags stay strictly on this device. No network access " +
-                    "or cloud uploads.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-    }
 }

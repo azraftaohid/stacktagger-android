@@ -3,6 +3,8 @@ package me.azraftaohid.stacktagger.ui.workspace
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -220,10 +223,16 @@ private fun DrawScope.drawDragHalo(
 /**
  * The dock's miniature of the next tag: [label] in [style]'s shape and colors. About 28 dp tall
  * at the default font scale, it grows with larger fonts instead of clipping, and ellipsizes long
- * labels so it never stretches the dock.
+ * labels so it never stretches the dock. When the caller makes it pressable, it passes the
+ * [interactionSource] of its click handler so the ripple follows the miniature's own shape.
  */
 @Composable
-fun NextTagMiniBadge(label: String, style: TagStyle, modifier: Modifier = Modifier) {
+fun NextTagMiniBadge(
+    label: String,
+    style: TagStyle,
+    modifier: Modifier = Modifier,
+    interactionSource: InteractionSource? = null
+) {
     val shapeStyle = style.shapeStyle
     val isOutline = shapeStyle == TagShapeStyle.TEXT_ONLY_OUTLINE
     val shape = when (shapeStyle) {
@@ -257,6 +266,13 @@ fun NextTagMiniBadge(label: String, style: TagStyle, modifier: Modifier = Modifi
             .heightIn(min = MiniBadgeMinHeight)
             .then(pointerModifier)
             .clip(shape)
+            .then(
+                if (interactionSource != null) {
+                    Modifier.indication(interactionSource, ripple())
+                } else {
+                    Modifier
+                }
+            )
             .background(fill)
             .border(1.dp, outlineColor, shape)
             .padding(horizontal = horizontalPadding, vertical = 4.dp)

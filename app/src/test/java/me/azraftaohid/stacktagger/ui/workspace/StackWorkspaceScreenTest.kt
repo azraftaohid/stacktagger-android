@@ -5,15 +5,21 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.core.view.WindowCompat
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
@@ -36,6 +42,7 @@ class StackWorkspaceScreenTest {
     val composeRule = createComposeRule()
 
     private var hostActivity: Activity? = null
+    private var openedConfigTab: Int? = null
 
     @Test
     fun `without demo content the add tile opens the gallery directly`() {
@@ -97,6 +104,29 @@ class StackWorkspaceScreenTest {
         setScreen(photoCount = 1)
 
         composeRule.onNodeWithTag("next_tag_preview_chip").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `dock style shortcut is an icon button matching undo so the counter stays centered`() {
+        setScreen(photoCount = 1)
+
+        composeRule.onNodeWithText("Style").assertDoesNotExist()
+        val style = composeRule.onNodeWithTag("btn_quick_style_customizer")
+            .assertContentDescriptionEquals("Edit tag style")
+        val undoBounds = composeRule.onNodeWithTag("undo_button").getUnclippedBoundsInRoot()
+        val styleBounds = style.getUnclippedBoundsInRoot()
+        assertEquals(undoBounds.width, styleBounds.width)
+        assertEquals(undoBounds.height, styleBounds.height)
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val chipBounds = composeRule.onNodeWithTag("next_tag_preview_chip")
+            .getUnclippedBoundsInRoot()
+        val rootCenter = (rootBounds.left + rootBounds.right) / 2
+        val chipCenter = (chipBounds.left + chipBounds.right) / 2
+        assertEquals(rootCenter.value, chipCenter.value, 0.5f)
+
+        style.performClick()
+        assertEquals(1, openedConfigTab)
     }
 
     @Test
@@ -177,7 +207,7 @@ class StackWorkspaceScreenTest {
                 onUndoLastTag = {},
                 onTagClicked = {},
                 onTagMoved = { _, _, _ -> },
-                onOpenConfigSheet = {},
+                onOpenConfigSheet = { tab -> openedConfigTab = tab },
                 onOpenStackSettings = {},
                 onOpenExportSheet = {},
                 onAdjustCounterStep = {},

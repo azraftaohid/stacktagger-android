@@ -39,7 +39,7 @@ class SettingsScreenTest {
         val changes = mutableListOf<Boolean>()
         setSettings(onKeepPhotoMetadataChange = { changes += it })
 
-        composeRule.onNodeWithText("100% Offline").assertExists()
+        composeRule.onNodeWithText("100% Offline").assertDoesNotExist()
         val switch = composeRule.onNodeWithTag("switch_keep_photo_metadata")
         switch.assertIsDisplayed().assertIsOff()
         switch.assert(hasText("Keep photo metadata on export"))
