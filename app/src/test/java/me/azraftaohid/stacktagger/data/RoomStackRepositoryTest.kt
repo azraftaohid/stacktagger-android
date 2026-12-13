@@ -72,7 +72,17 @@ class RoomStackRepositoryTest {
     private fun photoFile(imageId: String) = File(context.filesDir, "stacks/$STACK/$imageId.jpg")
 
     /** Step 1: tags 1,2 on image A placed before 3,4 on image B; counter 5. */
-    private fun seedStack() = runBlocking {
+    private fun seedStack() {
+        seedPhotos()
+        runBlocking {
+            repeat(2) { repository.placeTag(STACK, IMAGE_A, 0.1f, 0.1f) }
+            repeat(2) { repository.placeTag(STACK, IMAGE_B, 0.1f, 0.1f) }
+        }
+        assertEquals(5, stack().currentCounterValue)
+    }
+
+    /** Images A and B with their files, no tags, counter at the start value. */
+    private fun seedPhotos() = runBlocking {
         listOf(IMAGE_A, IMAGE_B).forEach { id ->
             photoFile(id).apply { parentFile?.mkdirs() }.writeText("jpeg")
         }
@@ -90,9 +100,6 @@ class RoomStackRepositoryTest {
                 StackImageEntity(id, STACK, "stacks/$STACK/$id.jpg", index, 10, 10, id)
             }
         )
-        repeat(2) { repository.placeTag(STACK, IMAGE_A, 0.1f, 0.1f) }
-        repeat(2) { repository.placeTag(STACK, IMAGE_B, 0.1f, 0.1f) }
-        assertEquals(5, stack().currentCounterValue)
     }
 
     private fun stack(): ImageStack = runBlocking { repository.observeStack(STACK).first()!! }
@@ -129,6 +136,31 @@ class RoomStackRepositoryTest {
         )
         assertEquals(3, stack().currentCounterValue)
         assertFalse(photoFile(IMAGE_A).exists())
+    }
+
+    @Test
+    fun `removing a photo whose numbers another photo reuses renumbers only vacated slots`() {
+        seedPhotos()
+        runBlocking {
+            repeat(6) { repository.placeTag(STACK, IMAGE_A, 0.1f, 0.1f) }
+            repository.setCounter(STACK, 4)
+            repeat(6) { repository.placeTag(STACK, IMAGE_B, 0.1f, 0.1f) }
+        }
+        assertEquals((1..6).toList(), numbersOn(IMAGE_A))
+        assertEquals((4..9).toList(), numbersOn(IMAGE_B))
+        assertEquals(10, stack().currentCounterValue)
+
+        val removed = runBlocking { repository.removeImage(STACK, IMAGE_A, true) }
+
+        assertTrue(removed)
+        assertEquals((1..6).toList(), numbersOn(IMAGE_B))
+        assertEquals(
+            (1..6).map { SequenceFormatter.format(it, config) },
+            stack().tagsForImage(IMAGE_B).map { it.label }
+        )
+        assertEquals(7, stack().currentCounterValue)
+        assertFalse(photoFile(IMAGE_A).exists())
+        assertTrue(photoFile(IMAGE_B).exists())
     }
 
     @Test

@@ -42,10 +42,10 @@ import me.azraftaohid.stacktagger.domain.model.TagStyle
 @Composable
 fun TagInspectorDialog(
     tag: TagItem,
-    hasSubsequentTagsInStack: Boolean,
+    deletePrompt: TagDeletePrompt,
     onDismiss: () -> Unit,
     onSaveEdits: (String, TagStyle) -> Unit,
-    onDeleteTag: (renumberSubsequent: Boolean) -> Unit
+    onDeleteTag: (deleteAllMatching: Boolean, renumberSubsequent: Boolean) -> Unit
 ) {
     var labelText by rememberSaveable(tag.id) { mutableStateOf(tag.label) }
     var shapeStyle by rememberSaveable(tag.id) { mutableStateOf(tag.style.shapeStyle) }
@@ -54,43 +54,15 @@ fun TagInspectorDialog(
         mutableLongStateOf(tag.style.backgroundColorArgb)
     }
     var showDeleteConfirmStep by rememberSaveable(tag.id) { mutableStateOf(false) }
+    val needsConfirmation =
+        deletePrompt.hasDuplicates || deletePrompt.offersRenumberWhenAllDeleted
 
-    if (showDeleteConfirmStep && hasSubsequentTagsInStack) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmStep = false },
-            title = { Text("Delete “${tag.label}”?") },
-            text = {
-                Text("Update sequence numbers for subsequent tags or keep their current labels?")
-            },
-            confirmButton = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Button(
-                        onClick = { onDeleteTag(true) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btn_delete_and_renumber")
-                    ) {
-                        Text("Re-number Subsequent")
-                    }
-                    OutlinedButton(
-                        onClick = { onDeleteTag(false) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btn_delete_keep_labels")
-                    ) {
-                        Text("Keep Labels")
-                    }
-                    TextButton(
-                        onClick = { showDeleteConfirmStep = false },
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("Cancel")
-                    }
-                }
-            }
+    if (showDeleteConfirmStep && needsConfirmation) {
+        DeleteTagConfirmationDialog(
+            label = tag.label,
+            prompt = deletePrompt,
+            onDeleteTag = onDeleteTag,
+            onCancel = { showDeleteConfirmStep = false }
         )
         return
     }
@@ -106,10 +78,10 @@ fun TagInspectorDialog(
                 Text("Edit Tag")
                 TextButton(
                     onClick = {
-                        if (hasSubsequentTagsInStack) {
+                        if (needsConfirmation) {
                             showDeleteConfirmStep = true
                         } else {
-                            onDeleteTag(false)
+                            onDeleteTag(false, false)
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -194,6 +166,103 @@ fun TagInspectorDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel")
+            }
+        }
+    )
+}
+
+/** One way to delete a tag, offered as a button in the confirmation dialog. */
+private data class DeleteOption(
+    val text: String,
+    val testTag: String,
+    val deleteAllMatching: Boolean,
+    val renumberSubsequent: Boolean
+)
+
+/** The choices for deleting a tag; the first one is the primary action. */
+private fun deleteOptionsOf(prompt: TagDeletePrompt): List<DeleteOption> {
+    val count = prompt.matchingTagCount
+    val single = DeleteOption("Delete Only This Tag", "btn_delete_single_tag", false, false)
+    return when {
+        !prompt.hasDuplicates -> listOf(
+            DeleteOption("Re-number Subsequent", "btn_delete_and_renumber", false, true),
+            DeleteOption("Keep Labels", "btn_delete_keep_labels", false, false)
+        )
+
+        prompt.offersRenumberWhenAllDeleted -> listOf(
+            DeleteOption(
+                "Delete All $count & Re-number",
+                "btn_delete_all_and_renumber",
+                true,
+                true
+            ),
+            DeleteOption(
+                "Delete All $count & Keep Labels",
+                "btn_delete_all_keep_labels",
+                true,
+                false
+            ),
+            single
+        )
+
+        else -> listOf(
+            DeleteOption("Delete All $count Tags", "btn_delete_all_keep_labels", true, false),
+            single
+        )
+    }
+}
+
+private fun deleteMessageOf(label: String, prompt: TagDeletePrompt): String {
+    if (!prompt.hasDuplicates) {
+        return "Update sequence numbers for subsequent tags or keep their current labels?"
+    }
+    val where = if (prompt.matchingPhotoCount > 1) {
+        "across ${prompt.matchingPhotoCount} photos"
+    } else {
+        "on this photo"
+    }
+    val appears = "“$label” appears ${prompt.matchingTagCount} times $where."
+    return if (prompt.offersRenumberWhenAllDeleted) {
+        "$appears Deleting only this tag leaves the numbering unchanged."
+    } else {
+        appears
+    }
+}
+
+@Composable
+private fun DeleteTagConfirmationDialog(
+    label: String,
+    prompt: TagDeletePrompt,
+    onDeleteTag: (deleteAllMatching: Boolean, renumberSubsequent: Boolean) -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Delete “$label”?") },
+        text = { Text(deleteMessageOf(label, prompt)) },
+        confirmButton = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                deleteOptionsOf(prompt).forEachIndexed { index, option ->
+                    val onClick = {
+                        onDeleteTag(option.deleteAllMatching, option.renumberSubsequent)
+                    }
+                    val modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(option.testTag)
+                    if (index == 0) {
+                        Button(onClick = onClick, modifier = modifier) { Text(option.text) }
+                    } else {
+                        OutlinedButton(onClick = onClick, modifier = modifier) {
+                            Text(option.text)
+                        }
+                    }
+                }
+                TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
+                    Text("Cancel")
+                }
             }
         }
     )

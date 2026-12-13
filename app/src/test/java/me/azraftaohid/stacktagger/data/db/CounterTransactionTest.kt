@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
@@ -249,13 +250,151 @@ class CounterTransactionTest {
         assertEquals(3, counter())
     }
 
+    /** Photo a gets 1..6, then the counter is rewound to 5 and photo b gets 5..10; counter 11. */
+    private suspend fun seedOverlap(): Pair<List<TagItemEntity>, List<TagItemEntity>> {
+        createStack()
+        val onA = (1..6).map { dao.placeTag("s", "a", 0.5f, 0.5f, now = it.toLong())!! }
+        dao.setCounter("s", 5)
+        val onB = (1..6).map { dao.placeTag("s", "b", 0.5f, 0.5f, now = 10L + it)!! }
+        assertEquals((5..10).toList(), onB.map { it.sequenceNumber })
+        assertEquals(11, counter())
+        return onA to onB
+    }
+
+    private suspend fun numbersOn(imageId: String) =
+        dao.getTagsForStackOrdered("s").filter { it.imageId == imageId }.map { it.sequenceNumber }
+
+    @Test
+    fun `deleting one tag whose number another photo keeps renumbers nothing`() = runBlocking {
+        val (onA, _) = seedOverlap()
+
+        val deleted = dao.deleteTag("s", onA.last().id, renumberSubsequent = true)
+
+        assertEquals(1, deleted)
+        assertEquals((1..5).toList(), numbersOn("a"))
+        assertEquals((5..10).toList(), numbersOn("b"))
+        assertEquals(11, counter())
+    }
+
+    @Test
+    fun `deleting all matching tags vacates the number and shifts higher tags`() = runBlocking {
+        val (onA, _) = seedOverlap()
+
+        val deleted = dao.deleteTag(
+            "s",
+            onA.last().id,
+            renumberSubsequent = true,
+            deleteAllMatching = true
+        )
+
+        assertEquals(2, deleted)
+        assertEquals((1..5).toList(), numbersOn("a"))
+        assertEquals(listOf(5, 6, 7, 8, 9), numbersOn("b"))
+        assertEquals(
+            listOf("bag-05", "bag-06", "bag-07", "bag-08", "bag-09"),
+            dao.getTagsForStackOrdered("s").filter { it.imageId == "b" }.map { it.label }
+        )
+        assertEquals(10, counter())
+    }
+
+    @Test
+    fun `deleting all matching tags without renumber leaves the rest and the counter`() =
+        runBlocking {
+            val (onA, _) = seedOverlap()
+
+            val deleted = dao.deleteTag(
+                "s",
+                onA.last().id,
+                renumberSubsequent = false,
+                deleteAllMatching = true
+            )
+
+            assertEquals(2, deleted)
+            assertEquals((1..5).toList(), numbersOn("a"))
+            assertEquals(listOf(5, 7, 8, 9, 10), numbersOn("b"))
+            assertEquals(11, counter())
+        }
+
+    @Test
+    fun `deleting all matching for a custom label deletes only that tag`() = runBlocking {
+        val bag = IncrementConfig(prefix = "bag-")
+        createStack(config = bag, counter = 7)
+        dao.insertTag(storedTag("t5", 5, bag))
+        dao.insertTag(storedTag("tc", 5, bag, imageId = "b", customLabel = "FRAGILE"))
+        dao.insertTag(storedTag("t6", 6, bag, imageId = "b"))
+
+        val deleted = dao.deleteTag(
+            "s",
+            "tc",
+            renumberSubsequent = true,
+            deleteAllMatching = true
+        )
+
+        assertEquals(1, deleted)
+        assertEquals(
+            listOf("bag-05" to 5, "bag-06" to 6),
+            dao.getTagsForStackOrdered("s").map { it.label to it.sequenceNumber }
+        )
+        assertEquals(7, counter())
+    }
+
+    @Test
+    fun `deleting all matching stays inside one format variation`() = runBlocking {
+        val bag = IncrementConfig(prefix = "bag-")
+        val box = IncrementConfig(prefix = "box-")
+        createStack(config = bag, counter = 4)
+        dao.insertTag(storedTag("bag2a", 2, bag))
+        dao.insertTag(storedTag("box2a", 2, box))
+        dao.insertTag(storedTag("bag2b", 2, bag, imageId = "b"))
+        dao.insertTag(storedTag("bag3b", 3, bag, imageId = "b"))
+        dao.insertTag(storedTag("box3b", 3, box, imageId = "b"))
+
+        val deleted = dao.deleteTag(
+            "s",
+            "bag2a",
+            renumberSubsequent = true,
+            deleteAllMatching = true
+        )
+
+        assertEquals(2, deleted)
+        assertEquals(
+            listOf("box-02", "bag-02", "box-03"),
+            dao.getTagsForStackOrdered("s").map { it.label }
+        )
+        assertEquals(3, counter())
+    }
+
+    @Test
+    fun `deleting an unknown tag deletes nothing and returns zero`() = runBlocking {
+        createStack()
+        dao.placeTag("s", "a", 0.5f, 0.5f, now = 1L)
+        assertEquals(0, dao.deleteTag("s", "missing", renumberSubsequent = true))
+        assertEquals(0, dao.deleteTag("missing", "missing", renumberSubsequent = true))
+        assertEquals(1, dao.getTagsForStackOrdered("s").size)
+        assertEquals(2, counter())
+    }
+
+    @Test
+    fun `undo follows placement order after the counter was rewound`() = runBlocking {
+        val (onA, onB) = seedOverlap()
+
+        val undone = dao.undoLastTag("s")!!
+        assertEquals(onB.last().id, undone.id)
+        assertEquals(10, counter())
+
+        repeat(5) { dao.undoLastTag("s") }
+        assertEquals(5, counter())
+        assertEquals(onA.last().id, dao.undoLastTag("s")!!.id)
+        assertEquals(6, counter())
+    }
+
     @Test
     fun `sequence change relabels only the selected format variations`() = runBlocking {
         val bag = IncrementConfig(prefix = "bag-", strategy = IncrementStrategy.NUMERIC_PADDED_2)
         val box = IncrementConfig(prefix = "box-", strategy = IncrementStrategy.ALPHABETIC_UPPER)
         createStack(config = box, counter = 3, images = listOf("a"))
-        dao.insertTag(storedTag("t1", "bag-01", 1, bag))
-        dao.insertTag(storedTag("t2", "box-B", 2, box))
+        dao.insertTag(storedTag("t1", 1, bag))
+        dao.insertTag(storedTag("t2", 2, box))
 
         val newConfig = IncrementConfig(
             prefix = "item_",
@@ -283,19 +422,27 @@ class CounterTransactionTest {
         )
     }
 
-    private fun storedTag(id: String, label: String, sequence: Int, config: IncrementConfig) =
-        TagItemEntity(
-            id = id,
-            imageId = "a",
-            stackId = "s",
-            label = label,
-            sequenceNumber = sequence,
-            normalizedX = 0.5f,
-            normalizedY = 0.5f,
-            style = TagStyle(),
-            incrementConfigSnapshot = config,
-            isCustomLabel = false,
-            createdAt = sequence.toLong(),
-            placementOrder = sequence.toLong()
-        )
+    private fun storedTag(
+        id: String,
+        sequence: Int,
+        config: IncrementConfig,
+        imageId: String = "a",
+        customLabel: String? = null
+    ) = TagItemEntity(
+        id = id,
+        imageId = imageId,
+        stackId = "s",
+        label = customLabel ?: SequenceFormatter.format(sequence, config),
+        sequenceNumber = sequence,
+        normalizedX = 0.5f,
+        normalizedY = 0.5f,
+        style = TagStyle(),
+        incrementConfigSnapshot = config,
+        isCustomLabel = customLabel != null,
+        createdAt = nextOrder,
+        placementOrder = nextOrder++
+    )
+
+    /** Stored tags are placed in insertion order. */
+    private var nextOrder = 1L
 }

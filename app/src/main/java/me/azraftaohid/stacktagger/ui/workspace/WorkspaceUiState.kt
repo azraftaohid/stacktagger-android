@@ -1,5 +1,6 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import me.azraftaohid.stacktagger.domain.logic.TagRenumbering
 import me.azraftaohid.stacktagger.domain.model.ExportResult
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
@@ -34,10 +35,24 @@ sealed interface WorkspaceDialog {
 }
 
 /**
- * What the remove-photo dialog shows: the photo, how many tags go with it, and whether tags on
- * other photos were placed after one of them, so the user is asked about renumbering.
+ * What the remove-photo dialog shows: the photo, how many tags go with it, and whether removing
+ * it frees a number that higher-numbered tags on other photos sit above, so the user is asked
+ * about renumbering.
  */
 data class RemoveImagePrompt(val image: StackImage, val tagCount: Int, val offersRenumber: Boolean)
+
+/**
+ * What deleting the inspected tag involves: how many tags represent the same item (same number
+ * and format; a custom label matches only itself) and on how many photos, and whether deleting
+ * all of them would leave higher-numbered tags to renumber.
+ */
+data class TagDeletePrompt(
+    val matchingTagCount: Int,
+    val matchingPhotoCount: Int,
+    val offersRenumberWhenAllDeleted: Boolean
+) {
+    val hasDuplicates: Boolean get() = matchingTagCount > 1
+}
 
 enum class ExportAction { SAVE_CURRENT, SAVE_ALL, SHARE_CURRENT, SHARE_ALL, CSV }
 
@@ -59,8 +74,8 @@ data class WorkspaceUiState(
     val dialog: WorkspaceDialog? = null,
     /** The tag the inspector edits, resolved from the latest stack. */
     val inspectedTag: TagItem? = null,
-    /** True when tags were placed after [inspectedTag], so deleting it offers renumbering. */
-    val inspectedTagHasLaterTags: Boolean = false,
+    /** How deleting [inspectedTag] is offered; set whenever [inspectedTag] is. */
+    val inspectedTagDeletePrompt: TagDeletePrompt? = null,
     /** Set while the remove-photo dialog is open for a photo that may be removed. */
     val removeImagePrompt: RemoveImagePrompt? = null,
     val importProgress: ImportProgressState? = null,
@@ -103,8 +118,11 @@ internal fun buildUiState(
         tagCountsByImageId = snapshot?.tagCountsByImageId.orEmpty(),
         dialog = state.dialog,
         inspectedTag = inspectedTag,
-        inspectedTagHasLaterTags = inspectedTag != null &&
-            stack?.tags.orEmpty().any { it.placementOrder > inspectedTag.placementOrder },
+        inspectedTagDeletePrompt = if (stack != null && inspectedTag != null) {
+            tagDeletePromptOf(stack.tags, inspectedTag)
+        } else {
+            null
+        },
         removeImagePrompt = (state.dialog as? WorkspaceDialog.RemoveImage)?.let { dialog ->
             stack?.let { removeImagePromptOf(it, dialog.imageId) }
         },
@@ -118,12 +136,22 @@ internal fun buildUiState(
 internal fun removeImagePromptOf(stack: ImageStack, imageId: String): RemoveImagePrompt? {
     val image = stack.images.find { it.id == imageId }
     if (image == null || stack.images.size <= 1) return null
-    val (removed, remaining) = stack.tags.partition { it.imageId == imageId }
-    val firstRemovedOrder = removed.minOfOrNull { it.placementOrder }
+    val removedIds = stack.tags.filter { it.imageId == imageId }.map { it.id }.toSet()
     return RemoveImagePrompt(
         image = image,
-        tagCount = removed.size,
-        offersRenumber = firstRemovedOrder != null &&
-            remaining.any { it.placementOrder > firstRemovedOrder }
+        tagCount = removedIds.size,
+        offersRenumber = TagRenumbering.hasRenumberableTagsAfterRemoval(stack.tags, removedIds)
+    )
+}
+
+internal fun tagDeletePromptOf(tags: List<TagItem>, tag: TagItem): TagDeletePrompt {
+    val matching = TagRenumbering.matchingTags(tags, tag)
+    return TagDeletePrompt(
+        matchingTagCount = matching.size,
+        matchingPhotoCount = matching.map { it.imageId }.distinct().size,
+        offersRenumberWhenAllDeleted = TagRenumbering.hasRenumberableTagsAfterRemoval(
+            tags,
+            matching.map { it.id }.toSet()
+        )
     )
 }

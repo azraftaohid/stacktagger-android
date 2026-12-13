@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.ExportResult
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.ImportResult
@@ -313,15 +314,65 @@ class WorkspaceViewModelTest {
     }
 
     @Test
-    fun `tag inspector offers renumbering only when later tags exist`() = runTest {
+    fun `tag inspector offers renumbering only when higher-numbered tags exist`() = runTest {
         val vm = viewModel()
 
         vm.showDialog(WorkspaceDialog.TagInspector("t1"))
-        assertTrue(vm.uiState.value.inspectedTagHasLaterTags)
+        assertEquals(TagDeletePrompt(1, 1, true), vm.uiState.value.inspectedTagDeletePrompt)
+        assertFalse(vm.uiState.value.inspectedTagDeletePrompt!!.hasDuplicates)
 
         vm.showDialog(WorkspaceDialog.TagInspector("t3"))
         assertEquals("t3", vm.uiState.value.inspectedTag?.id)
-        assertFalse(vm.uiState.value.inspectedTagHasLaterTags)
+        assertEquals(TagDeletePrompt(1, 1, false), vm.uiState.value.inspectedTagDeletePrompt)
+
+        vm.dismissDialog()
+        assertNull(vm.uiState.value.inspectedTagDeletePrompt)
+    }
+
+    @Test
+    fun `a number reused on another photo is a duplicate that offers renumbering`() = runTest {
+        setTags(photoTags(IMAGE_A, 1..6) + photoTags(IMAGE_B, 5..10, firstOrder = 7))
+        val vm = viewModel()
+
+        vm.showDialog(WorkspaceDialog.TagInspector("$IMAGE_A-6"))
+
+        val prompt = checkNotNull(vm.uiState.value.inspectedTagDeletePrompt)
+        assertEquals(TagDeletePrompt(2, 2, true), prompt)
+        assertTrue(prompt.hasDuplicates)
+    }
+
+    @Test
+    fun `deleteTag passes the choices through and reports what was deleted`() = runTest {
+        val vm = viewModel()
+        val events = messagesOf(vm)
+
+        vm.showDialog(WorkspaceDialog.TagInspector("t1"))
+        vm.deleteTag("t1", renumberSubsequent = true)
+        repository.deleteTagResult = 2
+        vm.deleteTag("t2", renumberSubsequent = false, deleteAllMatching = true)
+        vm.deleteTag("t3", renumberSubsequent = true, deleteAllMatching = true)
+        repository.deleteTagResult = 1
+        vm.deleteTag("t3", renumberSubsequent = false, deleteAllMatching = true)
+
+        assertEquals(
+            listOf(
+                FakeStackRepository.DeleteTagCall("t1", renumber = true, deleteAllMatching = false),
+                FakeStackRepository.DeleteTagCall("t2", renumber = false, deleteAllMatching = true),
+                FakeStackRepository.DeleteTagCall("t3", renumber = true, deleteAllMatching = true),
+                FakeStackRepository.DeleteTagCall("t3", renumber = false, deleteAllMatching = true)
+            ),
+            repository.deleteTagCalls
+        )
+        assertNull(vm.uiState.value.dialog)
+        assertEquals(
+            listOf(
+                "Deleted “bag-t1” & re-numbered",
+                "Deleted all 2 “bag-t2” tags",
+                "Deleted all 2 “bag-t3” tags & re-numbered",
+                "Deleted “bag-t3”"
+            ),
+            events.map { (it as WorkspaceEvent.ShowMessage).message }
+        )
     }
 
     @Test
@@ -364,23 +415,36 @@ class WorkspaceViewModelTest {
     }
 
     @Test
-    fun `remove-photo dialog offers renumbering only when later tags remain elsewhere`() = runTest {
-        // Section 3.D2 layout: tags 1,2 on photo A placed before 3,4 on photo B.
-        repository.stacks.value = mapOf(
-            STACK_ID to stack().copy(tags = stack().tags + tag("t4", IMAGE_B, order = 4))
-        )
+    fun `remove-photo dialog offers renumbering only when higher tags remain elsewhere`() =
+        runTest {
+            // Section 3.D2 layout: tags 1,2 on photo A placed before 3,4 on photo B.
+            repository.stacks.value = mapOf(
+                STACK_ID to stack().copy(tags = stack().tags + tag("t4", IMAGE_B, order = 4))
+            )
+            val vm = viewModel()
+
+            vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_A))
+            val removeA = checkNotNull(vm.uiState.value.removeImagePrompt)
+            assertEquals(IMAGE_A, removeA.image.id)
+            assertEquals(2, removeA.tagCount)
+            assertTrue(removeA.offersRenumber)
+
+            vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_B))
+            val removeB = checkNotNull(vm.uiState.value.removeImagePrompt)
+            assertEquals(2, removeB.tagCount)
+            assertFalse(removeB.offersRenumber)
+        }
+
+    @Test
+    fun `remove-photo offers renumbering only for numbers it frees below other tags`() = runTest {
+        setTags(photoTags(IMAGE_A, 1..6) + photoTags(IMAGE_B, 4..9, firstOrder = 7))
         val vm = viewModel()
 
         vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_A))
-        val removeA = checkNotNull(vm.uiState.value.removeImagePrompt)
-        assertEquals(IMAGE_A, removeA.image.id)
-        assertEquals(2, removeA.tagCount)
-        assertTrue(removeA.offersRenumber)
+        assertTrue(checkNotNull(vm.uiState.value.removeImagePrompt).offersRenumber)
 
         vm.showDialog(WorkspaceDialog.RemoveImage(IMAGE_B))
-        val removeB = checkNotNull(vm.uiState.value.removeImagePrompt)
-        assertEquals(2, removeB.tagCount)
-        assertFalse(removeB.offersRenumber)
+        assertFalse(checkNotNull(vm.uiState.value.removeImagePrompt).offersRenumber)
     }
 
     @Test
@@ -433,6 +497,10 @@ class WorkspaceViewModelTest {
         assertTrue(repository.removeImageCalls.isEmpty())
     }
 
+    private fun setTags(tags: List<TagItem>) {
+        repository.stacks.value = mapOf(STACK_ID to stack().copy(tags = tags))
+    }
+
     private fun setPreferences(
         style: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS,
         sequence: RetroactiveStylePreference = RetroactiveStylePreference.ASK_ALWAYS
@@ -472,6 +540,30 @@ class WorkspaceViewModelTest {
             incrementConfigSnapshot = IncrementConfig(),
             placementOrder = order
         )
+
+        /** A numbered tag whose label is formatted from [seq] like a placed tag's. */
+        fun numbered(
+            id: String,
+            imageId: String,
+            seq: Int,
+            order: Long,
+            config: IncrementConfig = IncrementConfig()
+        ) = TagItem(
+            id = id,
+            imageId = imageId,
+            stackId = STACK_ID,
+            label = SequenceFormatter.format(seq, config),
+            sequenceNumber = seq,
+            normalizedX = 0.5f,
+            normalizedY = 0.5f,
+            style = TagStyle(),
+            incrementConfigSnapshot = config,
+            placementOrder = order
+        )
+
+        /** Tags [numbers] on [imageId] with ids `<imageId>-<n>`, placed in order. */
+        fun photoTags(imageId: String, numbers: IntRange, firstOrder: Long = 1L) =
+            numbers.mapIndexed { i, n -> numbered("$imageId-$n", imageId, n, firstOrder + i) }
 
         fun stack() = ImageStack(
             id = STACK_ID,

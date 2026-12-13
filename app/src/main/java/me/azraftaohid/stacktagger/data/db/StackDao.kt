@@ -15,6 +15,9 @@ import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 
+/** Keeps `IN (...)` deletes under SQLite's bound-parameter limit. */
+private const val DELETE_CHUNK_SIZE = 500
+
 @Dao
 interface StackDao {
     @Query(
@@ -93,6 +96,9 @@ interface StackDao {
 
     @Query("DELETE FROM tag_items WHERE id = :tagId")
     suspend fun deleteTagById(tagId: String)
+
+    @Query("DELETE FROM tag_items WHERE id IN (:tagIds)")
+    suspend fun deleteTagsByIds(tagIds: List<String>)
 
     @Query("SELECT * FROM image_stacks WHERE id = :stackId LIMIT 1")
     suspend fun getStack(stackId: String): ImageStackEntity?
@@ -256,17 +262,35 @@ interface StackDao {
         }
     }
 
-    /** Deletes one tag; with [renumberSubsequent], later tags and the counter shift down. */
+    /**
+     * Deletes one tag, or with [deleteAllMatching] every tag representing the same item (same
+     * sequence number and format variation; a custom-labeled tag matches only itself), in one
+     * transaction. With [renumberSubsequent], surviving tags above each vacated number in its
+     * format variation, and the counter, shift down. Returns how many tags were deleted, or 0
+     * when the stack or tag does not exist.
+     */
     @Transaction
-    suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
+    suspend fun deleteTag(
+        stackId: String,
+        tagId: String,
+        renumberSubsequent: Boolean,
+        deleteAllMatching: Boolean = false
+    ): Int {
         val allTags = getTagsForStackOrdered(stackId)
         val stack = getStack(stackId)
-        if (stack == null || allTags.none { it.id == tagId }) return
-        deleteTagById(tagId)
+        val target = allTags.find { it.id == tagId }
+        if (stack == null || target == null) return 0
+        val domainTags = allTags.map { it.toDomain() }
+        val removedIds = if (deleteAllMatching) {
+            TagRenumbering.matchingTags(domainTags, target.toDomain()).map { it.id }.toSet()
+        } else {
+            setOf(tagId)
+        }
+        removedIds.chunked(DELETE_CHUNK_SIZE).forEach { deleteTagsByIds(it) }
         if (renumberSubsequent) {
             val result = TagRenumbering.renumberAfterRemoval(
-                orderedTags = allTags.map { it.toDomain() },
-                removedTagIds = setOf(tagId),
+                orderedTags = domainTags,
+                removedTagIds = removedIds,
                 currentCounterValue = stack.currentCounterValue,
                 stackConfig = stack.incrementConfig
             )
@@ -275,13 +299,15 @@ interface StackDao {
             }
             writeCounter(stackId, result.newCounterValue)
         }
+        return removedIds.size
     }
 
     /**
-     * Removes one photo and its tags in one transaction. With [renumberSubsequent], the
-     * remaining tags and the counter shift down as if each removed tag were deleted with
-     * renumbering. Returns the removed photo's relative path so the caller can delete the file
-     * after commit, or null when the photo is not in the stack or is its last photo.
+     * Removes one photo and its tags in one transaction. With [renumberSubsequent], only numbers
+     * the photo's tags vacate (no surviving non-custom tag in the same format variation keeps
+     * them) count: surviving tags above a vacated number, and the counter, shift down. Returns
+     * the removed photo's relative path so the caller can delete the file after commit, or null
+     * when the photo is not in the stack or is its last photo.
      */
     @Transaction
     suspend fun removeImage(

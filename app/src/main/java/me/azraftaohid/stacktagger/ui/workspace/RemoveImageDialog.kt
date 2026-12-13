@@ -39,8 +39,8 @@ fun RemoveImageDialog(
                 Text(text = tagText, style = MaterialTheme.typography.bodyMedium)
                 if (prompt.offersRenumber) {
                     Text(
-                        text = "Update sequence numbers for later tags on other photos or " +
-                            "keep their current labels?",
+                        text = "Update sequence numbers for higher-numbered tags on other " +
+                            "photos or keep their current labels?",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

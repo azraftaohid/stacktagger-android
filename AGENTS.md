@@ -83,9 +83,10 @@ State:
 - Home observes `StackSummary` aggregate rows; Workspace observes only `observeStack(stackId)`. Never compute per-image tag counts inside thumbnail composables.
 
 Counter & persistence:
-- Placement, counter adjust/set, undo, clear and image removal are each ONE DAO `@Transaction` that reads the current counter from the database. ViewModels MUST NOT pass absolute counter values computed from UI state.
-- Order "last"/"subsequent" tags by per-stack `placementOrder` (`COALESCE(MAX)+1` in the placement transaction), never by `createdAt`.
-- Renumbering shifts later tags by the **deleted** tag's step, keeps custom labels (their `sequenceNumber` still shifts), never goes below `startValue`. Alphabetic strategies floor the counter at `1`.
+- Placement, counter adjust/set, undo, tag deletion (including delete-all-matching), clear and image removal are each ONE DAO `@Transaction` that reads the current counter from the database. ViewModels MUST NOT pass absolute counter values or tag ID lists computed from UI state.
+- Order "last" (undo) and per-photo tag display by per-stack `placementOrder` (`COALESCE(MAX)+1` in the placement transaction), never by `createdAt`.
+- Duplicate tag identity and renumbering are scoped per `SequenceFormatVariation` (`prefix`, `suffix`, `strategy`) and ordered by `sequenceNumber`, not `placementOrder`. Two non-custom tags represent the same item when their `sequenceNumber` and `formatVariation` match; custom-labeled tags (`isCustomLabel`) never match as duplicates and do not block a numbered slot from vacating.
+- Renumbering shifts surviving tags in the same `formatVariation` with a higher `sequenceNumber` by the sum of steps of **vacated** sequence numbers strictly below them (a number is vacated only when no surviving non-custom tag in that `formatVariation` keeps it). Custom labels keep their text while their `sequenceNumber` shifts. Neither tag numbers nor the counter go below `startValue` (or `1` for alphabetic strategies), and a downward shift never increases a tag's number. The counter shifts only for vacated slots in the stack's current `formatVariation` strictly below `currentCounterValue`.
 - Only `data/db` declares entities/DAOs. `exportSchema = true` with schemas committed in `app/schemas/` (Room Gradle plugin). Never `fallbackToDestructiveMigration`. Never `OnConflictStrategy.REPLACE`; use `@Upsert` or `@Insert` + `@Update`.
 - After schema v1 ships, every version bump ships a `Migration` and a `MigrationTestHelper` test.
 

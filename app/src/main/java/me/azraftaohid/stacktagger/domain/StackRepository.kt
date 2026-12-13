@@ -65,7 +65,17 @@ interface StackRepository {
 
     suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean)
 
-    suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean)
+    /**
+     * Deletes one tag, or with [deleteAllMatching] every tag with the same sequence number and
+     * format variation (a custom-labeled tag matches only itself). With [renumberSubsequent],
+     * tags above each vacated number and the counter shift down. Returns the deleted count.
+     */
+    suspend fun deleteTag(
+        stackId: String,
+        tagId: String,
+        renumberSubsequent: Boolean,
+        deleteAllMatching: Boolean = false
+    ): Int
 
     /** Moves one tag; writes only its position (each coordinate clamped to 0..1). */
     suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float)

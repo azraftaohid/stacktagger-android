@@ -243,9 +243,12 @@ class RoomStackRepository(
         stackDao.clearAllTags(stackId, resetCounterToStart)
     }
 
-    override suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
-        stackDao.deleteTag(stackId, tagId, renumberSubsequent)
-    }
+    override suspend fun deleteTag(
+        stackId: String,
+        tagId: String,
+        renumberSubsequent: Boolean,
+        deleteAllMatching: Boolean
+    ): Int = stackDao.deleteTag(stackId, tagId, renumberSubsequent, deleteAllMatching)
 
     override suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float) {
         stackDao.moveTag(tagId, normalizedX.coerceIn(0f, 1f), normalizedY.coerceIn(0f, 1f))

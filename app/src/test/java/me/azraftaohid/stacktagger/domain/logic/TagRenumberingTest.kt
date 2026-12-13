@@ -5,6 +5,7 @@ import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +38,23 @@ class TagRenumberingTest {
         isCustomLabel = custom,
         createdAt = 0L
     )
+
+    /** Tags [numbers] on [imageId], placed in list order (lists are always in placement order). */
+    private fun photo(imageId: String, numbers: List<Int>, config: IncrementConfig = step1) =
+        numbers.mapIndexed { i, n -> tag("$imageId:$n#$i", n, config, imageId) }
+
+    private fun ids(tags: List<TagItem>) = tags.map { it.id }.toSet()
+
+    private fun numbersOn(
+        imageId: String,
+        ordered: List<TagItem>,
+        result: TagRenumbering.Result,
+        removed: Set<String>
+    ): List<Int> {
+        val byId = result.updatedTags.associateBy { it.id }
+        return ordered.filter { it.id !in removed && it.imageId == imageId }
+            .map { (byId[it.id] ?: it).sequenceNumber }
+    }
 
     private fun applied(
         ordered: List<TagItem>,
@@ -142,5 +160,143 @@ class TagRenumberingTest {
         assertEquals(counter, together.newCounterValue)
         assertEquals(listOf(1, 2, 3), tags.map { it.sequenceNumber })
         assertEquals(8, counter)
+    }
+
+    // Overlap scenarios: photo A has 1..6, photo B reuses some of those numbers.
+
+    @Test
+    fun `removing a photo whose numbers the next photo reuses renumbers only vacated slots`() {
+        val a = photo("A", (1..6).toList())
+        val b = photo("B", (4..9).toList())
+        val ordered = a + b
+        val result = TagRenumbering.renumberAfterRemoval(ordered, ids(a), 10, step1)
+        assertEquals((1..6).toList(), numbersOn("B", ordered, result, ids(a)))
+        assertEquals((1..6).map { it.toString() }, result.updatedTags.map { it.label })
+        assertEquals(7, result.newCounterValue)
+        assertTrue(TagRenumbering.hasRenumberableTagsAfterRemoval(ordered, ids(a)))
+    }
+
+    @Test
+    fun `deleting one tag whose number another photo keeps changes nothing`() {
+        val a = photo("A", (1..6).toList())
+        val b = photo("B", (5..10).toList())
+        val ordered = a + b
+        val removed = setOf(a.last().id)
+        val result = TagRenumbering.renumberAfterRemoval(ordered, removed, 11, step1)
+        assertTrue(result.updatedTags.isEmpty())
+        assertEquals((5..10).toList(), numbersOn("B", ordered, result, removed))
+        assertEquals(11, result.newCounterValue)
+        assertFalse(TagRenumbering.hasRenumberableTagsAfterRemoval(ordered, removed))
+    }
+
+    @Test
+    fun `deleting every instance of a number shifts only tags above it`() {
+        val a = photo("A", (1..6).toList())
+        val b = photo("B", (5..10).toList())
+        val ordered = a + b
+        val removed = TagRenumbering.matchingTags(ordered, a.last()).map { it.id }.toSet()
+        assertEquals(setOf(a.last().id, b[1].id), removed)
+
+        val result = TagRenumbering.renumberAfterRemoval(ordered, removed, 11, step1)
+
+        assertEquals((1..5).toList(), numbersOn("A", ordered, result, removed))
+        assertEquals(listOf(5, 6, 7, 8, 9), numbersOn("B", ordered, result, removed))
+        assertEquals(10, result.newCounterValue)
+        assertTrue(TagRenumbering.hasRenumberableTagsAfterRemoval(ordered, removed))
+    }
+
+    @Test
+    fun `a number placed last but lower than others shifts by sequence not placement`() {
+        val ordered = listOf(
+            tag("t4", 4),
+            tag("t5", 5),
+            tag("t6", 6),
+            tag("t2", 2)
+        )
+        val removed = setOf("t2")
+        val result = TagRenumbering.renumberAfterRemoval(ordered, removed, 3, step1)
+        assertEquals(listOf(3, 4, 5), applied(ordered, result, removed))
+        assertTrue(TagRenumbering.hasRenumberableTagsAfterRemoval(ordered, removed))
+    }
+
+    @Test
+    fun `duplicates on the removed photo count as one vacated slot`() {
+        val a = photo("A", listOf(1, 2, 2, 3))
+        val b = photo("B", listOf(4, 5))
+        val ordered = a + b
+        val result = TagRenumbering.renumberAfterRemoval(ordered, ids(a), 6, step1)
+        assertEquals(listOf(1, 2), numbersOn("B", ordered, result, ids(a)))
+        assertEquals(3, result.newCounterValue)
+    }
+
+    @Test
+    fun `format variations renumber and match independently`() {
+        val bag = IncrementConfig(prefix = "bag-", strategy = IncrementStrategy.NUMERIC_PADDED_2)
+        val box = bag.copy(prefix = "box-")
+        val bags = photo("bag", listOf(1, 2, 3), bag)
+        val boxes = photo("box", listOf(1, 2, 3), box)
+        val ordered = bags + boxes
+        assertEquals(listOf(bags[1]), TagRenumbering.matchingTags(ordered, bags[1]))
+
+        val removed = setOf(bags[1].id)
+        val result = TagRenumbering.renumberAfterRemoval(ordered, removed, 4, bag)
+
+        assertEquals(listOf("bag-02"), result.updatedTags.map { it.label })
+        assertEquals(bags[2].id, result.updatedTags.single().id)
+        assertEquals(listOf(1, 2, 3), numbersOn("box", ordered, result, removed))
+        assertEquals(3, result.newCounterValue)
+
+        val boxResult = TagRenumbering.renumberAfterRemoval(ordered, removed, 4, box)
+        assertEquals(4, boxResult.newCounterValue)
+    }
+
+    @Test
+    fun `custom labels never match and never keep a number occupied`() {
+        val bag = IncrementConfig(prefix = "bag-", strategy = IncrementStrategy.NUMERIC_PADDED_2)
+        val ordered = listOf(
+            tag("b5", 5, bag),
+            tag("fragile", 5, bag, custom = true),
+            tag("b6", 6, bag)
+        )
+        assertEquals(listOf(ordered[0]), TagRenumbering.matchingTags(ordered, ordered[0]))
+        assertEquals(listOf(ordered[1]), TagRenumbering.matchingTags(ordered, ordered[1]))
+
+        val deleteNumbered = TagRenumbering.renumberAfterRemoval(ordered, setOf("b5"), 7, bag)
+        assertEquals(
+            listOf(Triple("b6", 5, "bag-05")),
+            deleteNumbered.updatedTags.map { Triple(it.id, it.sequenceNumber, it.label) }
+        )
+        assertTrue(TagRenumbering.hasRenumberableTagsAfterRemoval(ordered, setOf("b5")))
+        assertEquals(6, deleteNumbered.newCounterValue)
+
+        val deleteCustom = TagRenumbering.renumberAfterRemoval(ordered, setOf("fragile"), 7, bag)
+        assertTrue(deleteCustom.updatedTags.isEmpty())
+        assertEquals(7, deleteCustom.newCounterValue)
+        assertFalse(TagRenumbering.hasRenumberableTagsAfterRemoval(ordered, setOf("fragile")))
+    }
+
+    @Test
+    fun `a manually rewound counter is not moved by deleting a number above it`() {
+        val ordered = (1..10).map { tag("t$it", it) }
+        val removed = setOf("t8")
+        val result = TagRenumbering.renumberAfterRemoval(ordered, removed, 4, step1)
+        assertEquals((1..7).toList() + listOf(8, 9), applied(ordered, result, removed))
+        assertEquals(4, result.newCounterValue)
+    }
+
+    @Test
+    fun `renumber eligibility only when a vacated slot has a surviving tag above it`() {
+        val a = photo("A", listOf(1, 2, 3))
+        val dupB = photo("B", listOf(1, 2, 3))
+        assertFalse(TagRenumbering.hasRenumberableTagsAfterRemoval(a + dupB, ids(a)))
+
+        val tailB = photo("B", listOf(4, 5, 6))
+        assertFalse(TagRenumbering.hasRenumberableTagsAfterRemoval(a + tailB, ids(tailB)))
+        assertTrue(TagRenumbering.hasRenumberableTagsAfterRemoval(a + tailB, ids(a)))
+
+        val topB = photo("B", listOf(3))
+        val allThrees = TagRenumbering.matchingTags(a + topB, topB.single())
+        assertEquals(2, allThrees.size)
+        assertFalse(TagRenumbering.hasRenumberableTagsAfterRemoval(a + topB, ids(allThrees)))
     }
 }

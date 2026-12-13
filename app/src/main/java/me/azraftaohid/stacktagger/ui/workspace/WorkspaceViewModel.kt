@@ -143,13 +143,22 @@ class WorkspaceViewModel(
         }
     }
 
-    fun deleteTag(tagId: String, renumberSubsequent: Boolean) {
+    /**
+     * Deletes one tag, or with [deleteAllMatching] every tag representing the same item; the
+     * repository decides which tags match, inside its transaction.
+     */
+    fun deleteTag(tagId: String, renumberSubsequent: Boolean, deleteAllMatching: Boolean = false) {
         val label = uiState.value.stack?.tags?.find { it.id == tagId }?.label ?: "Tag"
         viewModelScope.launch {
-            repository.deleteTag(stackId, tagId, renumberSubsequent)
+            val deletedCount =
+                repository.deleteTag(stackId, tagId, renumberSubsequent, deleteAllMatching)
             dismissDialog()
             val mode = if (renumberSubsequent) " & re-numbered" else ""
-            send("Deleted “$label”$mode")
+            if (deleteAllMatching && deletedCount > 1) {
+                send("Deleted all $deletedCount “$label” tags$mode")
+            } else {
+                send("Deleted “$label”$mode")
+            }
         }
     }
 

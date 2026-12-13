@@ -110,14 +110,20 @@ private fun WorkspaceDialogs(uiState: WorkspaceUiState, viewModel: WorkspaceView
             onDismiss = viewModel::dismissDialog
         )
 
-        is WorkspaceDialog.TagInspector -> uiState.inspectedTag?.let { tag ->
-            TagInspectorDialog(
-                tag = tag,
-                hasSubsequentTagsInStack = uiState.inspectedTagHasLaterTags,
-                onDismiss = viewModel::dismissDialog,
-                onSaveEdits = { label, style -> viewModel.saveTagEdits(tag.id, label, style) },
-                onDeleteTag = { renumber -> viewModel.deleteTag(tag.id, renumber) }
-            )
+        is WorkspaceDialog.TagInspector -> {
+            val tag = uiState.inspectedTag
+            val deletePrompt = uiState.inspectedTagDeletePrompt
+            if (tag != null && deletePrompt != null) {
+                TagInspectorDialog(
+                    tag = tag,
+                    deletePrompt = deletePrompt,
+                    onDismiss = viewModel::dismissDialog,
+                    onSaveEdits = { label, style -> viewModel.saveTagEdits(tag.id, label, style) },
+                    onDeleteTag = { deleteAll, renumber ->
+                        viewModel.deleteTag(tag.id, renumber, deleteAll)
+                    }
+                )
+            }
         }
 
         WorkspaceDialog.StackSettings -> StackSettingsDialog(

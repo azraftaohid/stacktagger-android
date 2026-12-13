@@ -34,6 +34,12 @@ class FakeStackRepository : StackRepository {
 
     data class RemoveImageCall(val stackId: String, val imageId: String, val renumber: Boolean)
 
+    data class DeleteTagCall(
+        val tagId: String,
+        val renumber: Boolean,
+        val deleteAllMatching: Boolean
+    )
+
     data class StyleCall(
         val style: TagStyle,
         val applyToAllExisting: Boolean,
@@ -54,7 +60,8 @@ class FakeStackRepository : StackRepository {
     var undoResult: TagItem? = null
     val placeTagCalls = mutableListOf<Pair<String, String>>()
     val counterCalls = mutableListOf<String>()
-    val deleteTagCalls = mutableListOf<Pair<String, Boolean>>()
+    val deleteTagCalls = mutableListOf<DeleteTagCall>()
+    var deleteTagResult = 1
     val movedTags = mutableListOf<Triple<String, Float, Float>>()
     val editedTags = mutableListOf<Triple<String, String, TagStyle>>()
     var pruneCalls = 0
@@ -132,8 +139,14 @@ class FakeStackRepository : StackRepository {
 
     override suspend fun clearAllTags(stackId: String, resetCounterToStart: Boolean) = Unit
 
-    override suspend fun deleteTag(stackId: String, tagId: String, renumberSubsequent: Boolean) {
-        deleteTagCalls += tagId to renumberSubsequent
+    override suspend fun deleteTag(
+        stackId: String,
+        tagId: String,
+        renumberSubsequent: Boolean,
+        deleteAllMatching: Boolean
+    ): Int {
+        deleteTagCalls += DeleteTagCall(tagId, renumberSubsequent, deleteAllMatching)
+        return deleteTagResult
     }
 
     override suspend fun moveTag(tagId: String, normalizedX: Float, normalizedY: Float) {
