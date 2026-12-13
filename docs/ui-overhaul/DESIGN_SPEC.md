@@ -18,6 +18,7 @@ This document defines the target visual language, layout ergonomics, component s
 | 04 | [`mockups/04-create-stack-and-export.jpg`](./mockups/04-create-stack-and-export.jpg) | New Stack Bottom Sheet (Live Preview) & Scoped Export Bottom Sheet |
 | 05 | [`mockups/05-daylight-light-and-settings.jpg`](./mockups/05-daylight-light-and-settings.jpg) | Stacks Home (Daylight Light) & Grouped Settings Screen (Light) |
 | 06 | [`mockups/06-config-sequence-and-stack-settings.jpg`](./mockups/06-config-sequence-and-stack-settings.jpg) | Unified Config Sheet (Sequence Tab) & Grouped Stack Settings Sheet |
+| 07 | [`mockups/07-home-header-first-cards.jpg`](./mockups/07-home-header-first-cards.jpg) | Stacks Home Redesign (Concept D — Header-First Cards & Clean Subtitle, Dark & Light) |
 
 ---
 
@@ -76,9 +77,10 @@ Use only the 3 already-bundled font families (`SpaceGroteskFontFamily`, `PlusJak
 
 ## 3. Screen-by-Screen Specifications
 
-### 3.1 Stacks Home (`ui/home/StacksHomeScreen.kt`) — Mockups `01` & `05`
+### 3.1 Stacks Home (`ui/home/StacksHomeScreen.kt`) — Mockups `01` (Empty) & `07` (Populated Cards)
+> **Updated spec:** See [`HOME_CARD_REDESIGN_SPEC.md`](./HOME_CARD_REDESIGN_SPEC.md) for the Concept D card layout and [`HOME_CARD_REDESIGN_PROMPT.md`](./HOME_CARD_REDESIGN_PROMPT.md) for the implementation prompt.
 - **Top Bar**:
-  - When `stacks.isNotEmpty()`: Left `Column` with `"Stacks"` (`headlineMedium`) + muted subtitle `"${countOf(stacks.size, "stack")} · Offline"`; right circular tonal `IconButton` for Settings (`testTag("btn_open_settings")`).
+  - When `stacks.isNotEmpty()`: Left `Column` with `"Stacks"` (`headlineMedium`) + muted subtitle `countOf(stacks.size, "stack")` (no `" · Offline"` suffix); right circular tonal `IconButton` for Settings (`testTag("btn_open_settings")`).
   - When `stacks.isEmpty()`: Left compact vermilion tag icon + `"StackTagger"` (`titleLarge`); right Settings tonal icon button.
 - **FAB**: Compose `ExtendedFloatingActionButton` (`testTag("fab_new_stack")`) **only when `stacks.isNotEmpty()`** so empty state has a single unmistakable CTA.
 - **Empty State**:
@@ -86,14 +88,13 @@ Use only the 3 already-bundled font families (`SpaceGroteskFontFamily`, `PlusJak
   - Centered Compose `Canvas` / vector illustration: 3 softly fanned minimalist photo card frames connected by a subtle dashed arc with 3 vermilion circular/pill sequence badges `"01"`, `"02"`, `"03"`.
   - Title `"No Stacks Yet"`, body copy from `R.string.empty_stacks_body` (neutral in `src/main`, sample-stack mention only in `src/debug`), full-width pill primary button `"Create Your First Stack"` (`testTag("btn_empty_choose_photos")`).
   - When `demoAvailable`: quiet tonal/outlined secondary button (`testTag("btn_empty_create_demo")`, `R.string.create_demo_stack`).
-- **Stack Summary Card** (`testTag("stack_card_${stack.id}")`):
-  - **Adaptive Cover Collage** (`height = 148.dp`, `clip(RoundedCornerShape(14.dp))`, `3.dp` internal gutters, using `stack.coverImagePaths`):
+- **Stack Summary Card** (`testTag("stack_card_${stack.id}")`, Concept D Header-First Layout):
+  - **Header Row** (top of card, `start = 16.dp`, `end = 4.dp`, `top = 12.dp`, `bottom = 10.dp`): Left `Column` with `stack.name` (`titleMedium`, 1 line ellipsis) + formatted date (`bodySmall`, `onSurfaceVariant`); right vertically centered `⋮` `IconButton` (`testTag("stack_menu_${stack.id}")`) opening a `DropdownMenu` containing `"Delete Stack"` (`testTag("delete_stack_${stack.id}")`, error tint) triggering `DeleteStackDialog`.
+  - **Edge-to-Edge Adaptive Cover Collage** (`height = 136.dp`, full width with `0.dp` horizontal inset, framed by `1.dp` `outlineVariant` hairlines top and bottom, `3.dp` internal gutters, using `stack.coverImagePaths`):
     - 1 photo: full-bleed single image.
     - 2 photos: 50 / 50 side-by-side split.
     - 3+ photos: 60% hero left + 40% right column split into 2 stacked tiles; if `stack.imageCount > 3`, overlay a frosted dark pill `"+${stack.imageCount - 3}"` on the bottom-right corner of the lower-right tile.
-  - **Footer**:
-    - Row 1: `stack.name` (`titleMedium`, 1 line ellipsis) + subtle `⋮` `IconButton` (`testTag("stack_menu_${stack.id}")`) opening a `DropdownMenu` containing `"Delete Stack"` (`testTag("delete_stack_${stack.id}")`, error tint). Tapping it triggers the mandatory `DeleteStackDialog`.
-    - Row 2: Formatted date on left (`bodySmall`, `onSurfaceVariant`); right row with two compact pills: neutral `"${countOf(stack.imageCount, "photo")}"` and `primaryContainer`-tinted mono `"${countOf(stack.tagCount, "tag")}"`.
+  - **Bottom Stat Bar** (`horizontal = 14.dp`, `vertical = 10.dp`): Left-aligned compact pills—neutral `"${countOf(stack.imageCount, "photo")}"` and `primaryContainer`-tinted mono `"${countOf(stack.tagCount, "tag")}"`—followed by a subtle trailing `KeyboardArrowRight` chevron (`›`).
 
 ### 3.2 Create New Stack Sheet (`ui/home/CreateStackDialog.kt`) — Mockup `04`
 - Upgrade from `AlertDialog` to `ModalBottomSheet` (keep composable entry point clean; preserve `rememberSaveable` draft + `SavedStateHandle` persistence across Photo Picker).
