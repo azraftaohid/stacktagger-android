@@ -55,7 +55,7 @@ Root package: `me.azraftaohid.stacktagger` (`<pkg>`), sources under `app/src/mai
 <pkg>/data/db/  data/files/ImageFileStore  data/export/{AndroidStackExporter,TagBitmapRenderer}
 <pkg>/data/settings/DataStoreSettingsRepository  data/RoomStackRepository
 <pkg>/data/demo/DemoContent.kt   # ONLY in app/src/debug/java and app/src/release/java
-<pkg>/ui/navigation/  ui/home/  ui/workspace/  ui/settings/  ui/theme/
+<pkg>/ui/navigation/  ui/components/  ui/home/  ui/workspace/  ui/settings/  ui/theme/
 ```
 
 Import rules (enforced by `ArchitectureBoundaryTest`; keep both in sync):
