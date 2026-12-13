@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_ID="me.azraftaohid.stacktagger"
-MAIN_ACTIVITY="${APP_ID}/.MainActivity"
+# Debug builds use applicationIdSuffix ".debug", but classes stay in the
+# namespace package, so the activity must be fully qualified (".MainActivity"
+# would resolve against the suffixed application ID).
+NAMESPACE="me.azraftaohid.stacktagger"
+APP_ID="${NAMESPACE}.debug"
+MAIN_ACTIVITY="${APP_ID}/${NAMESPACE}.MainActivity"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
