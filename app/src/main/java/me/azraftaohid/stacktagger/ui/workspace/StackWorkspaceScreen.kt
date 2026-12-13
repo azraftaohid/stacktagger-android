@@ -5,7 +5,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,10 +19,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -56,7 +57,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -69,14 +69,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -95,14 +99,15 @@ import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.ui.countOf
 import me.azraftaohid.stacktagger.ui.theme.CanvasDeep
+import me.azraftaohid.stacktagger.ui.theme.FrostedChip
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 
-/** Frosted dark fill of the small chips that sit over photos. */
-private val FrostedChip = Color(0xCC111315)
+/** Top corner radius of the bottom command dock. */
+private val DockCornerRadius = 24.dp
 
-/** Warm tint of a filmstrip tag count above zero. */
-private val TaggedCountTint = Color(0xFFFFB59B)
+/** Visual height of the dock's undo circle, counter capsule and Style pill. */
+private val DockControlHeight = 42.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,7 +145,7 @@ fun StackWorkspaceScreen(
         activeImage.title
     }
 
-    DarkStudioStatusBar()
+    DarkStudioSystemBars()
 
     // The workspace is a studio: photos and tag colors are judged against a dark surround
     // whatever the system theme is.
@@ -172,11 +177,43 @@ fun StackWorkspaceScreen(
                 )
             },
             bottomBar = {
+                val hairlineColor = MaterialTheme.colorScheme.outlineVariant
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(
+                        topStart = DockCornerRadius,
+                        topEnd = DockCornerRadius
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // A hairline along the top edge and corners only, so the dock reads as
+                        // lifted without outlining the screen's side and bottom edges.
+                        .drawWithCache {
+                            val stroke = 1.dp.toPx()
+                            val half = stroke / 2f
+                            val diameter = (DockCornerRadius.toPx() - half) * 2f
+                            val right = size.width - half
+                            val path = Path().apply {
+                                moveTo(half, half + diameter / 2f)
+                                arcTo(
+                                    rect = Rect(half, half, half + diameter, half + diameter),
+                                    startAngleDegrees = 180f,
+                                    sweepAngleDegrees = 90f,
+                                    forceMoveTo = false
+                                )
+                                lineTo(right - diameter / 2f, half)
+                                arcTo(
+                                    rect = Rect(right - diameter, half, right, half + diameter),
+                                    startAngleDegrees = 270f,
+                                    sweepAngleDegrees = 90f,
+                                    forceMoveTo = false
+                                )
+                            }
+                            onDrawWithContent {
+                                drawContent()
+                                drawPath(path, hairlineColor, style = Stroke(width = stroke))
+                            }
+                        }
                 ) {
                     Column(
                         modifier = Modifier
@@ -271,9 +308,11 @@ private fun WorkspaceTopBar(
         actions = {
             Button(
                 onClick = onOpenExportSheet,
-                contentPadding = PaddingValues(horizontal = 14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                // A slim 36 dp pill that grows with the font; the button's own minimum
+                // interactive size keeps the touch target at 48 dp.
                 modifier = Modifier
-                    .height(36.dp)
+                    .heightIn(min = 36.dp)
                     .testTag("export_sheet_button")
             ) {
                 Icon(
@@ -344,7 +383,9 @@ private fun GestureGuideDialog(onDismiss: () -> Unit) {
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Gesture Guide") },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = { Text("Gesture Guide", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 gestures.forEach { (gesture, action) ->
@@ -352,7 +393,7 @@ private fun GestureGuideDialog(onDismiss: () -> Unit) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = CircleShape,
-                            modifier = Modifier.width(104.dp)
+                            modifier = Modifier.widthIn(min = 104.dp)
                         ) {
                             Text(
                                 text = gesture,
@@ -368,7 +409,11 @@ private fun GestureGuideDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("btn_gesture_guide_done")) {
+            TextButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+                modifier = Modifier.testTag("btn_gesture_guide_done")
+            ) {
                 Text("Got it")
             }
         },
@@ -376,7 +421,10 @@ private fun GestureGuideDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** Dock row 1: undo, the `−` / next-tag / `+` counter capsule, and the Style shortcut. */
+/**
+ * Dock row 1: undo, the `−` / next-tag / `+` counter capsule, and the Style shortcut. Each
+ * control draws a 42 dp visual inside a 48 dp touch target.
+ */
 @Composable
 private fun StamperRow(
     stack: ImageStack,
@@ -385,14 +433,14 @@ private fun StamperRow(
     onAdjustCounterStep: (Int) -> Unit,
     onOpenStyleTab: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     val canUndo = stack.tags.isNotEmpty()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        // A 42 dp tonal circle centred in a 48 dp touch target.
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -404,14 +452,15 @@ private fun StamperRow(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(DockControlHeight)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(colors.surfaceContainerHigh)
+                    .border(1.dp, colors.outlineVariant, CircleShape)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.Undo,
                     contentDescription = stringResource(R.string.undo_last_tag),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = colors.onSurface,
                     modifier = Modifier
                         .size(20.dp)
                         .alpha(if (canUndo) 1f else 0.38f)
@@ -425,77 +474,99 @@ private fun StamperRow(
                 .weight(1f)
                 .padding(horizontal = 8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            ) {
-                CounterStepButton(
-                    symbol = "−",
-                    description = "Decrease counter",
-                    onClick = { onAdjustCounterStep(-1) },
-                    modifier = Modifier.testTag("btn_counter_minus")
-                )
-                NextTagMiniBadge(
-                    label = stack.nextFormattedLabel,
-                    style = stack.currentDefaultStyle,
+            // Tonal 42 dp capsule body; each of its three controls spans the full 48 dp
+            // row height as its touch target.
+            Box(contentAlignment = Alignment.Center) {
+                Box(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .matchParentSize()
+                        .padding(vertical = (48.dp - DockControlHeight) / 2)
                         .clip(CircleShape)
-                        .clickable(
-                            role = Role.Button,
-                            onClickLabel = "Edit counter",
-                            onClick = onOpenQuickCounter
+                        .background(colors.surfaceContainerHigh)
+                        .border(1.dp, colors.outlineVariant, CircleShape)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CounterStepButton(
+                        symbol = "−",
+                        description = "Decrease counter",
+                        onClick = { onAdjustCounterStep(-1) },
+                        modifier = Modifier.testTag("btn_counter_minus")
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(min = 48.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "Edit counter",
+                                onClick = onOpenQuickCounter
+                            )
+                            .semantics {
+                                contentDescription = "Next tag ${stack.nextFormattedLabel}"
+                            }
+                            .testTag("next_tag_preview_chip")
+                    ) {
+                        NextTagMiniBadge(
+                            label = stack.nextFormattedLabel,
+                            style = stack.currentDefaultStyle
                         )
-                        .semantics { contentDescription = "Next tag ${stack.nextFormattedLabel}" }
-                        .testTag("next_tag_preview_chip")
-                )
-                CounterStepButton(
-                    symbol = "+",
-                    description = "Increase counter",
-                    onClick = { onAdjustCounterStep(1) },
-                    modifier = Modifier.testTag("btn_counter_plus")
-                )
+                    }
+                    CounterStepButton(
+                        symbol = "+",
+                        description = "Increase counter",
+                        onClick = { onAdjustCounterStep(1) },
+                        modifier = Modifier.testTag("btn_counter_plus")
+                    )
+                }
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // The Style pill; the dot's faint ring keeps dark fills visible on the dark dock.
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .minimumInteractiveComponentSize()
+                .heightIn(min = 48.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "Edit tag style",
                     onClick = onOpenStyleTab
                 )
-                .padding(horizontal = 12.dp, vertical = 9.dp)
                 .testTag("btn_quick_style_customizer")
         ) {
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .size(9.dp)
+                    .heightIn(min = DockControlHeight)
                     .clip(CircleShape)
-                    .background(Color(stack.currentDefaultStyle.backgroundColorArgb))
-            )
-            Icon(
-                imageVector = Icons.Outlined.Tune,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = "Style",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false
-            )
+                    .background(colors.surfaceContainerHigh)
+                    .border(1.dp, colors.outlineVariant, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(Color(stack.currentDefaultStyle.backgroundColorArgb))
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                )
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = null,
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Style",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }
@@ -672,7 +743,7 @@ private fun FilmstripThumbnail(
                 .clearAndSetSemantics {}
         ) {
             val countTint = if (tagCount > 0) {
-                TaggedCountTint
+                MaterialTheme.colorScheme.onPrimaryContainer
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             }
@@ -699,6 +770,10 @@ private fun AddImagesTile(
 ) {
     var showAddMenu by remember { mutableStateOf(false) }
     val dashColor = MaterialTheme.colorScheme.outline
+    val density = LocalDensity.current
+    val dashEffect = remember(density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) }
+    }
     Box {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -717,12 +792,7 @@ private fun AddImagesTile(
                             size.height - stroke
                         ),
                         cornerRadius = CornerRadius(12.dp.toPx() - stroke / 2f),
-                        style = Stroke(
-                            width = stroke,
-                            pathEffect = PathEffect.dashPathEffect(
-                                floatArrayOf(5.dp.toPx(), 4.dp.toPx())
-                            )
-                        )
+                        style = Stroke(width = stroke, pathEffect = dashEffect)
                     )
                 }
                 .clickable(role = Role.Button) {
@@ -802,15 +872,17 @@ private fun ImageActionsMenu(
 }
 
 /**
- * Keeps status-bar icons light while the always-dark studio chrome is on screen, so they stay
- * readable in the light theme, and restores the activity's default edge-to-edge style on exit.
+ * Keeps status- and navigation-bar icons light while the always-dark studio chrome is on screen,
+ * so they stay readable in the light theme, and restores the activity's default edge-to-edge
+ * style on exit.
  */
 @Composable
-private fun DarkStudioStatusBar() {
+private fun DarkStudioSystemBars() {
     val activity = LocalActivity.current as? ComponentActivity
     DisposableEffect(activity) {
         activity?.enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
+            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
         )
         onDispose { activity?.enableEdgeToEdge() }
     }

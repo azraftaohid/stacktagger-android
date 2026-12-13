@@ -5,6 +5,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -12,9 +13,11 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.Assert.assertEquals
@@ -90,16 +93,43 @@ class StackWorkspaceScreenTest {
     }
 
     @Test
-    fun `status bar icons stay light over the studio chrome and reset on exit`() {
+    fun `dock next tag badge keeps a 48dp touch target`() {
+        setScreen(photoCount = 1)
+
+        composeRule.onNodeWithTag("next_tag_preview_chip").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `quick counter jumps of an alphabetic stack stop at A`() {
+        composeRule.setContent {
+            QuickCounterDialog(
+                currentCounterValue = 3,
+                formattedPreview = "bag-C",
+                onDismiss = {},
+                onConfirmCounter = {},
+                incrementConfig = IncrementConfig(strategy = IncrementStrategy.ALPHABETIC_UPPER)
+            )
+        }
+
+        composeRule.onNodeWithTag("chip_counter_jump_-5").performClick()
+
+        composeRule.onNodeWithTag("input_quick_counter_value").assertTextContains("1")
+        composeRule.onNodeWithTag("quick_counter_preview").assertTextEquals("bag-A")
+    }
+
+    @Test
+    fun `system bar icons stay light over the studio chrome and reset on exit`() {
         var shown by mutableStateOf(true)
         setScreen(photoCount = 1, shown = { shown })
         val window = requireNotNull(hostActivity).window
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         assertFalse(controller.isAppearanceLightStatusBars)
+        assertFalse(controller.isAppearanceLightNavigationBars)
 
         shown = false
         composeRule.waitForIdle()
         assertTrue(controller.isAppearanceLightStatusBars)
+        assertTrue(controller.isAppearanceLightNavigationBars)
     }
 
     private fun setScreen(

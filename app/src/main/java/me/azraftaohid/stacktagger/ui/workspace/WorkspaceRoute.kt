@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import me.azraftaohid.stacktagger.domain.model.ExportResult
+import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 
 /** The `workspace/{stackId}` destination: binds [WorkspaceViewModel] to the screen and dialogs. */
 @Composable
@@ -24,6 +25,20 @@ fun WorkspaceRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     WorkspaceEventEffect(viewModel, showMessage)
 
+    // Every sheet and dialog of the workspace shares the dark studio scheme, so none of them
+    // flashes a light surface over the dark canvas when the system is in light mode.
+    StackTaggerTheme(darkTheme = true) {
+        WorkspaceContent(uiState, viewModel, onBack, onPickPhotosToAppend)
+    }
+}
+
+@Composable
+private fun WorkspaceContent(
+    uiState: WorkspaceUiState,
+    viewModel: WorkspaceViewModel,
+    onBack: () -> Unit,
+    onPickPhotosToAppend: () -> Unit
+) {
     val stack = uiState.stack
     val activeImage = uiState.activeImage
     if (stack != null && activeImage != null) {

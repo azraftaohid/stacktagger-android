@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -217,46 +218,79 @@ private fun DrawScope.drawDragHalo(
 }
 
 /**
- * The dock's miniature of the next tag: [label] in [style]'s shape and colors, at most 30 dp
- * tall, ellipsized when long so it never stretches the dock.
+ * The dock's miniature of the next tag: [label] in [style]'s shape and colors. About 28 dp tall
+ * at the default font scale, it grows with larger fonts instead of clipping, and ellipsizes long
+ * labels so it never stretches the dock.
  */
 @Composable
 fun NextTagMiniBadge(label: String, style: TagStyle, modifier: Modifier = Modifier) {
-    val isOutline = style.shapeStyle == TagShapeStyle.TEXT_ONLY_OUTLINE
-    val shape = when (style.shapeStyle) {
+    val shapeStyle = style.shapeStyle
+    val isOutline = shapeStyle == TagShapeStyle.TEXT_ONLY_OUTLINE
+    val shape = when (shapeStyle) {
         TagShapeStyle.PILL_BADGE, TagShapeStyle.CIRCLE, TagShapeStyle.TEXT_ONLY_OUTLINE ->
             CircleShape
 
         TagShapeStyle.RECTANGLE, TagShapeStyle.PIN_MARKER -> RoundedCornerShape(5.dp)
     }
+    val borderColor = Color(style.borderColorArgb)
+    // An outline label has no fill of its own: a faint backing and softened border keep its
+    // text legible on the dark dock whatever its colors are.
     val fill = if (isOutline) {
-        Color.Transparent
+        OutlineMiniBacking
     } else {
         Color(style.backgroundColorArgb).copy(alpha = style.backgroundAlpha.coerceIn(0.1f, 1f))
     }
-    val borderColor = Color(style.borderColorArgb)
-    // An outline label has no fill: its border color is what shows on the dark dock.
-    val textColor = if (isOutline) borderColor else Color(style.textColorArgb)
+    val outlineColor = if (isOutline) borderColor.copy(alpha = 0.75f) else borderColor
+    val isCompactCircle =
+        shapeStyle == TagShapeStyle.CIRCLE && label.length <= COMPACT_CIRCLE_MAX_CHARS
+    val horizontalPadding = if (isCompactCircle) 4.dp else 10.dp
+    val pointerModifier = if (shapeStyle == TagShapeStyle.PIN_MARKER) {
+        Modifier.pinPointer(borderColor)
+    } else {
+        Modifier
+    }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .heightIn(max = 30.dp)
-            .widthIn(max = 132.dp)
-            .padding(vertical = 4.dp)
+            .widthIn(min = if (isCompactCircle) MiniBadgeMinHeight else 0.dp, max = 132.dp)
+            .heightIn(min = MiniBadgeMinHeight)
+            .then(pointerModifier)
             .clip(shape)
             .background(fill)
-            .border(1.dp, if (isOutline) borderColor.copy(alpha = 0.6f) else borderColor, shape)
-            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .border(1.dp, outlineColor, shape)
+            .padding(horizontal = horizontalPadding, vertical = 4.dp)
     ) {
         Text(
             text = label,
             style = MonoTypography.medium,
             fontWeight = FontWeight.Bold,
-            color = textColor,
+            color = Color(style.textColorArgb),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
+
+/** Small centered triangle under a pin miniature, its marker point. */
+private fun Modifier.pinPointer(color: Color): Modifier = drawWithCache {
+    val halfWidth = 4.dp.toPx()
+    val top = size.height - 1.dp.toPx()
+    val pointer = Path().apply {
+        moveTo(size.width / 2f - halfWidth, top)
+        lineTo(size.width / 2f, top + 4.dp.toPx())
+        lineTo(size.width / 2f + halfWidth, top)
+        close()
+    }
+    onDrawBehind { drawPath(path = pointer, color = color, style = Fill) }
+}
+
+/** Minimum height of [NextTagMiniBadge]; also the width of a compact circle miniature. */
+private val MiniBadgeMinHeight = 26.dp
+
+/** Labels this short render as a round [TagShapeStyle.CIRCLE] miniature. */
+private const val COMPACT_CIRCLE_MAX_CHARS = 3
+
+/** Translucent backing of a [TagShapeStyle.TEXT_ONLY_OUTLINE] miniature. */
+private val OutlineMiniBacking = Color.White.copy(alpha = 0.08f)

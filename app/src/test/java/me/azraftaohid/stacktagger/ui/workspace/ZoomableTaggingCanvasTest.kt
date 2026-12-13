@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
@@ -70,6 +71,32 @@ class ZoomableTaggingCanvasTest {
         restorationTester.emulateSavedInstanceStateRestore()
 
         composeRule.onNodeWithTag("reset_zoom_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `reset zoom chip keeps a 48dp touch target`() {
+        composeRule.setContent {
+            Box(Modifier.size(400.dp)) {
+                ZoomableTaggingCanvas(
+                    activeImage = image,
+                    tags = emptyList(),
+                    onPlaceTagAtNormalized = { _, _ -> },
+                    onTagClicked = {},
+                    onTagMoved = { _, _, _ -> }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("tagging_canvas_box").performTouchInput {
+            pinch(
+                start0 = center - Offset(20f, 0f),
+                end0 = center - Offset(300f, 0f),
+                start1 = center + Offset(20f, 0f),
+                end1 = center + Offset(300f, 0f)
+            )
+        }
+
+        composeRule.onNodeWithTag("reset_zoom_button").assertHeightIsAtLeast(48.dp)
     }
 
     @Test

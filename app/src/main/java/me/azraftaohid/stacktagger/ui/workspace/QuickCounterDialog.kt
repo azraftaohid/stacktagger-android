@@ -7,22 +7,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,13 +36,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.ui.components.StudioModalSheet
+import me.azraftaohid.stacktagger.ui.components.StudioSheetHeader
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 /**
  * Sheet that jumps the stack's counter to a typed value. With [incrementConfig] the header
  * badge previews the typed value as a formatted tag; without it, it shows [formattedPreview].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickCounterDialog(
     currentCounterValue: Int,
@@ -61,32 +62,34 @@ fun QuickCounterDialog(
         formattedPreview
     }
     val jumpBy: (Int) -> Unit = { delta ->
-        valueText = ((typedValue ?: currentCounterValue) + delta).coerceAtLeast(0).toString()
+        val next = (typedValue ?: currentCounterValue) + delta
+        // Alphabetic sequences start at `A` (1), numeric ones may go down to 0.
+        val clamped = if (incrementConfig != null) {
+            SequenceFormatter.clampCounter(next, incrementConfig.strategy)
+        } else {
+            next.coerceAtLeast(0)
+        }
+        valueText = clamped.toString()
     }
 
-    ModalBottomSheet(
+    StudioModalSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.testTag("sheet_quick_counter")
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                // Keeps the actions reachable in landscape with the number keyboard open.
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Jump Counter",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f)
-                )
+            StudioSheetHeader(title = "Jump Counter") {
                 Surface(
                     color = MaterialTheme.colorScheme.primary,
-                    shape = CircleShape
+                    shape = CircleShape,
+                    modifier = Modifier.widthIn(max = 148.dp)
                 ) {
                     Text(
                         text = previewLabel,
@@ -155,7 +158,7 @@ fun QuickCounterDialog(
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_confirm_quick_counter")
                 ) {
                     Text("Set Counter")

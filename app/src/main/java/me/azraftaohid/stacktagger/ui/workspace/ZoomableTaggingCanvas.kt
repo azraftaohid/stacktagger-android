@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +76,7 @@ import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.ui.theme.CanvasDeep
+import me.azraftaohid.stacktagger.ui.theme.FrostedOverlay
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 /**
@@ -527,7 +529,8 @@ private fun clampPanOffset(offset: Offset, scale: Float, viewportSize: IntSize):
 
 /**
  * A frosted dark pill floating over the photo. [text] is read here, so a changing value (the
- * zoom level during a pinch) recomposes only this pill. With [onClick] it is a button.
+ * zoom level during a pinch) recomposes only this pill. With [onClick] it is a button whose touch
+ * target is at least 48 dp tall around the slim visual pill; [modifier] applies to that target.
  */
 @Composable
 private fun HudPill(
@@ -538,48 +541,52 @@ private fun HudPill(
     iconDescription: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    val targetModifier = if (onClick != null) {
+        Modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier
+    }
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             // One announcement per pill.
             .semantics(mergeDescendants = true) {}
-            .clip(CircleShape)
-            .background(HudFill)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onClick)
-                } else {
-                    Modifier
-                }
-            )
-            .padding(horizontal = 12.dp, vertical = if (onClick != null) 8.dp else 6.dp)
+            .then(targetModifier)
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = iconDescription,
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(16.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(FrostedOverlay)
+                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                .padding(horizontal = 12.dp, vertical = if (onClick != null) 8.dp else 6.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = iconDescription,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = text(),
+                style = textStyle,
+                color = Color(0xFFE6E9ED),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
-            text = text(),
-            style = textStyle,
-            color = Color(0xFFE6E9ED),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
 /** Badge growth with zoom, clamped to 1.0x..1.22x. */
 private fun badgeZoomMultiplier(zoomScale: Float): Float =
     (1f + (zoomScale - 1f) * 0.12f).coerceIn(1f, 1.22f)
-
-/** Frosted fill of the floating canvas pills. */
-private val HudFill = Color(0xB8111315)
 
 /** Saves a pan [Offset] across configuration changes and process death. */
 private val OffsetSaver = listSaver<Offset, Float>(
