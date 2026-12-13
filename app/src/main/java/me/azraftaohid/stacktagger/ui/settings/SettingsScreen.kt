@@ -123,7 +123,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
                 SettingsSection("Export & Privacy") {
                     KeepPhotoMetadataRow(

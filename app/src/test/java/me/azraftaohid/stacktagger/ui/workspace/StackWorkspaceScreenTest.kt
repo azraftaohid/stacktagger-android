@@ -49,6 +49,7 @@ class StackWorkspaceScreenTest {
         var galleryLaunches = 0
         setScreen(photoCount = 1, demoAvailable = false, onAddGalleryImages = { galleryLaunches++ })
 
+        composeRule.onNodeWithTag("workspace_topbar_divider").assertExists()
         composeRule.onNodeWithTag("btn_filmstrip_add_images").performClick()
 
         assertEquals(1, galleryLaunches)
@@ -60,6 +61,7 @@ class StackWorkspaceScreenTest {
         var galleryLaunches = 0
         setScreen(photoCount = 1, demoAvailable = true, onAddGalleryImages = { galleryLaunches++ })
 
+        composeRule.onNodeWithTag("workspace_topbar_divider").assertExists()
         composeRule.onNodeWithTag("btn_filmstrip_add_images").performClick()
 
         assertEquals(0, galleryLaunches)

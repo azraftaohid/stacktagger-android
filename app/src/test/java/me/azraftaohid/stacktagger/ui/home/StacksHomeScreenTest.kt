@@ -39,6 +39,7 @@ class StacksHomeScreenTest {
         setHome(stacks = emptyList(), onOpenNewStackDialog = { opened++ })
 
         composeRule.onNodeWithText("No Stacks Yet").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_topbar_divider").assertIsDisplayed()
         composeRule.onNodeWithTag("fab_new_stack").assertDoesNotExist()
         composeRule.onNodeWithTag("btn_empty_create_demo").assertDoesNotExist()
         composeRule.onNodeWithTag("btn_empty_choose_photos").performClick()
@@ -59,6 +60,7 @@ class StacksHomeScreenTest {
         composeRule.onNodeWithText("6 photos").assertIsDisplayed()
         composeRule.onNodeWithText("6 tags").assertIsDisplayed()
         composeRule.onNodeWithText("2 stacks · Offline").assertDoesNotExist()
+        composeRule.onNodeWithTag("home_topbar_divider").assertIsDisplayed()
         composeRule.onNodeWithTag("fab_new_stack").assertIsDisplayed()
         composeRule.onNodeWithTag("stack_card_s2").assertIsDisplayed()
         composeRule.onNodeWithText("+2").assertIsDisplayed()

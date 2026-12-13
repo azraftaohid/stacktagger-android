@@ -49,6 +49,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -268,107 +269,128 @@ private fun WorkspaceTopBar(
 ) {
     var showOverflow by remember { mutableStateOf(false) }
 
-    TopAppBar(
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("btn_workspace_back")) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
-                )
-            }
-        },
-        title = {
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = "Stack settings",
-                        onClick = onOpenStackSettings
+    Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+        TopAppBar(
+            navigationIcon = {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("btn_workspace_back")) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back"
                     )
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = stack.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${countOf(stack.images.size, "photo")} · " +
-                        countOf(stack.tags.size, "tag"),
-                    style = MonoTypography.small,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        },
-        actions = {
-            Button(
-                onClick = onOpenExportSheet,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                // A slim 36 dp pill that grows with the font; the button's own minimum
-                // interactive size keeps the touch target at 48 dp.
-                modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .testTag("export_sheet_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.IosShare,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.export_stack),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-            Box {
-                IconButton(
-                    onClick = { showOverflow = true },
-                    modifier = Modifier.testTag("workspace_overflow_button")
+                }
+            },
+            title = {
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "Stack settings",
+                            onClick = onOpenStackSettings
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Icon(imageVector = Icons.Filled.MoreVert, contentDescription = "More options")
-                }
-                DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Stack Settings") },
-                        leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onOpenStackSettings()
-                        },
-                        modifier = Modifier.testTag("stack_settings_button")
+                    Text(
+                        text = stack.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.configure_tags)) },
-                        leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
-                        onClick = {
-                            showOverflow = false
-                            onOpenConfigSheet()
-                        },
-                        modifier = Modifier.testTag("config_sheet_button")
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Gesture Guide") },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null)
-                        },
-                        onClick = {
-                            showOverflow = false
-                            onOpenGestureGuide()
-                        },
-                        modifier = Modifier.testTag("menu_gesture_guide")
+                    Text(
+                        text = "${countOf(stack.images.size, "photo")} · " +
+                            countOf(stack.tags.size, "tag"),
+                        style = MonoTypography.small,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
+            },
+            actions = {
+                Button(
+                    onClick = onOpenExportSheet,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    // A slim 36 dp pill that grows with the font; the button's own minimum
+                    // interactive size keeps the touch target at 48 dp.
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .testTag("export_sheet_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.IosShare,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.export_stack),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                Box {
+                    IconButton(
+                        onClick = { showOverflow = true },
+                        modifier = Modifier.testTag("workspace_overflow_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "More options"
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showOverflow,
+                        onDismissRequest = { showOverflow = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Stack Settings") },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Settings, contentDescription = null)
+                            },
+                            onClick = {
+                                showOverflow = false
+                                onOpenStackSettings()
+                            },
+                            modifier = Modifier.testTag("stack_settings_button")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.configure_tags)) },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Tune, contentDescription = null)
+                            },
+                            onClick = {
+                                showOverflow = false
+                                onOpenConfigSheet()
+                            },
+                            modifier = Modifier.testTag("config_sheet_button")
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Gesture Guide") },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.HelpOutline,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showOverflow = false
+                                onOpenGestureGuide()
+                            },
+                            modifier = Modifier.testTag("menu_gesture_guide")
+                        )
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background
+            )
         )
-    )
+        Spacer(modifier = Modifier.height(2.dp))
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.testTag("workspace_topbar_divider")
+        )
+    }
 }
 
 /** Compact reference of the canvas gestures, opened from the overflow menu. */
