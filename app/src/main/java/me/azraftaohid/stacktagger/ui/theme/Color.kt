@@ -5,6 +5,13 @@ import androidx.compose.ui.graphics.Color
 // Workspace photo viewport; stays dark in both themes.
 val CanvasDeep = Color(0xFF0B0C0E)
 
+// Frosted overlays drawn over photos; identical in both themes.
+// Floating canvas HUD pills and the collage overflow count.
+val FrostedOverlay = Color(0xB8111315)
+
+// Filmstrip tag-count chip and the active-photo menu chip.
+val FrostedChip = Color(0xCC111315)
+
 // Tactile Studio (Dark): warm vermilion over neutral tonal graphite.
 val StudioBackground = Color(0xFF111315)
 val StudioSurface = Color(0xFF171A1E)
