@@ -1,27 +1,38 @@
 package me.azraftaohid.stacktagger.ui.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -30,11 +41,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.azraftaohid.stacktagger.domain.model.AppSettings
+import me.azraftaohid.stacktagger.ui.theme.MonoTypography
+
+private val CardShape = RoundedCornerShape(20.dp)
+private val FooterShape = RoundedCornerShape(16.dp)
+private const val SELECTED_ROW_ALPHA = 0.45f
 
 /** The `settings` destination: binds [SettingsScreen] to [viewModel]. */
 @Composable
@@ -62,6 +81,7 @@ fun SettingsScreen(
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -81,37 +101,57 @@ fun SettingsScreen(
     ) { innerPadding ->
         if (settings == null) return@Scaffold
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .widthIn(max = 680.dp)
-                .padding(vertical = 8.dp)
         ) {
-            SectionHeader("Export")
-            KeepPhotoMetadataRow(
-                checked = settings.keepPhotoMetadata,
-                onCheckedChange = onKeepPhotoMetadataChange
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            SectionHeader("Import")
-            ImportSizeGroup(
-                selected = settings.maxImportDimension,
-                options = maxImportDimensionOptions,
-                onSelect = onMaxImportDimensionChange
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                SettingsSection("Export & Privacy") {
+                    KeepPhotoMetadataRow(
+                        checked = settings.keepPhotoMetadata,
+                        onCheckedChange = onKeepPhotoMetadataChange
+                    )
+                }
+                SettingsSection("Import Resolution") {
+                    ImportSizeGroup(
+                        selected = settings.maxImportDimension,
+                        options = maxImportDimensionOptions,
+                        onSelect = onMaxImportDimensionChange
+                    )
+                }
+                OfflineTrustCard()
+            }
         }
     }
 }
 
+/** A tracked uppercase label above one grouped, hairline-bordered card. */
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-    )
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Surface(
+            shape = CardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -121,62 +161,166 @@ private fun KeepPhotoMetadataRow(checked: Boolean, onCheckedChange: (Boolean) ->
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(16.dp)
             .testTag("switch_keep_photo_metadata")
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Keep photo metadata on export", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = "Exported photos keep their original details, such as date, camera " +
-                    "and location. Applies to every photo, including ones already imported.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.VerifiedUser,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
             )
         }
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Keep photo metadata on export",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+            )
+            Text(
+                text = "Preserve original date, camera and location EXIF on exported JPEGs. " +
+                    "Applies to all photos.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
 private fun ImportSizeGroup(selected: Int, options: List<Int>, onSelect: (Int) -> Unit) {
-    Text(
-        text = "Largest photo size. Applies to future imports; photos already in a stack " +
-            "keep their size.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp)
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp)
-            .selectableGroup()
-    ) {
-        options.forEach { option ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(
-                        selected = option == selected,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(option) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Max long-edge size for newly imported photos.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+        )
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        Column(modifier = Modifier.fillMaxWidth().selectableGroup()) {
+            options.forEachIndexed { index, option ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant
                     )
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag("radio_import_size_$option")
-            ) {
-                RadioButton(selected = option == selected, onClick = null)
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = if (option == AppSettings.DEFAULT_MAX_IMPORT_DIMENSION) {
-                        "$option px (default)"
-                    } else {
-                        "$option px"
-                    },
-                    style = MaterialTheme.typography.bodyLarge
+                }
+                ImportSizeRow(
+                    option = option,
+                    selected = option == selected,
+                    onClick = { onSelect(option) }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ImportSizeRow(option: Int, selected: Boolean, onClick: () -> Unit) {
+    val highlight = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = SELECTED_ROW_ALPHA)
+    } else {
+        Color.Transparent
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(highlight)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("radio_import_size_$option")
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "$option px",
+                    style = MaterialTheme.typography.bodyLarge.merge(MonoTypography.large)
+                )
+                if (option == AppSettings.DEFAULT_MAX_IMPORT_DIMENSION) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    DefaultPill()
+                }
+            }
+            importSizeDescription(option)?.let { description ->
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Icon(
+            imageVector = if (selected) {
+                Icons.Filled.CheckCircle
+            } else {
+                Icons.Outlined.RadioButtonUnchecked
+            },
+            contentDescription = null,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+@Composable
+private fun DefaultPill() {
+    Text(
+        text = "Default",
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    )
+}
+
+private fun importSizeDescription(option: Int): String? = when (option) {
+    2048 -> "Compact · Smaller storage"
+    3072 -> "Balanced · Sharp detail & fast export"
+    4096 -> "Maximum · Best for dense wide shots"
+    else -> null
+}
+
+@Composable
+private fun OfflineTrustCard() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, FooterShape)
+            .padding(16.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Lock,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text("100% Offline", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Your photos and tags stay strictly on this device. No network access " +
+                    "or cloud uploads.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }
