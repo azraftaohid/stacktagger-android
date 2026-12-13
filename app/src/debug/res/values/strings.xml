@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug-only demo copy; overrides the neutral defaults in src/main/res/values/strings.xml. -->
 <resources>
+	<string name="app_name">StackTagger [Dev]</string>
     <string name="empty_stacks_body">Tag items across multiple photos with one continuous counter — or load a sample stack.</string>
     <string name="create_demo_stack" translatable="false">Load Sample Stack</string>
     <string name="sample_photo" translatable="false">Sample Photo</string>
