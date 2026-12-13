@@ -68,7 +68,7 @@ Import rules (enforced by `ArchitectureBoundaryTest`; keep both in sync):
 
 Structure:
 - Manual constructor injection through one `AppContainer` built by `StackTaggerApp`. No Hilt, Koin or Dagger.
-- Interfaces exist only for `StackRepository`, `StackExporter`, `SettingsRepository`. Do not add interfaces, use-case classes, `Clock` or `DispatcherProvider` abstractions.
+- Interfaces exist only for `StackRepository`, `StackExporter`, `SettingsRepository`, `AppBackupManager`. Do not add interfaces, use-case classes, `Clock` or `DispatcherProvider` abstractions.
 - Pure rules live in stateless objects in `domain/logic` (`SequenceFormatter`, `TagMetricsCalculator`, `TagRenumbering`, `CsvReportFormatter`).
 - Navigation Compose 2.8.9 with string routes only: `home`, `workspace/{stackId}`, `settings`. No type-safe routes (no serialization plugin).
 - One ViewModel per destination: `StacksHomeViewModel`, `WorkspaceViewModel`, `SettingsViewModel`. No app-wide ViewModel.
