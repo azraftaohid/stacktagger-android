@@ -2,7 +2,7 @@
     <string name="app_name">StackTagger</string>
     <string name="create_new_stack">New Stack</string>
     <string name="empty_stacks_title">No Stacks Yet</string>
-    <string name="empty_stacks_body">Create a stack from your photos to start tagging.</string>
+    <string name="empty_stacks_body">Tag items across multiple photos with one continuous counter — completely offline.</string>
     <string name="undo_last_tag">Undo</string>
     <string name="configure_tags">Sequence &amp; Style</string>
     <string name="export_stack">Export</string>

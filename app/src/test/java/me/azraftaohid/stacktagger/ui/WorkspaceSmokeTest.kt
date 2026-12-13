@@ -68,9 +68,16 @@ class WorkspaceSmokeTest {
         clickTag("filmstrip_image_1")
         waitForTag("tag_item_bag-01")
 
-        // Delete the stack from Home after confirming.
+        // Delete the stack from Home through the card's overflow menu, after confirming.
         composeRule.onNodeWithTag("btn_workspace_back").performClick()
-        val deleteButton = SemanticsMatcher("delete stack button") { node ->
+        val menuButton = SemanticsMatcher("stack menu button") { node ->
+            node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("stack_menu_") == true
+        }
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            composeRule.onAllNodes(menuButton).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(menuButton).performClick()
+        val deleteButton = SemanticsMatcher("delete stack item") { node ->
             node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("delete_stack_") == true
         }
         composeRule.waitUntil(TIMEOUT_MILLIS) {

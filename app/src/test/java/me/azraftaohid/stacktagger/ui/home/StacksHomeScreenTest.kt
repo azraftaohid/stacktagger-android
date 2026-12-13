@@ -1,0 +1,123 @@
+package me.azraftaohid.stacktagger.ui.home
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp")
+class StacksHomeScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `empty state shows a single CTA and no FAB or demo action without demo content`() {
+        var opened = 0
+        setHome(stacks = emptyList(), onOpenNewStackDialog = { opened++ })
+
+        composeRule.onNodeWithText("No Stacks Yet").assertIsDisplayed()
+        composeRule.onNodeWithTag("fab_new_stack").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_empty_create_demo").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_empty_choose_photos").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun `populated state shows cards, FAB and deletes through the card menu`() {
+        val deleted = mutableListOf<String>()
+        val opened = mutableListOf<String>()
+        setHome(
+            stacks = listOf(summary("s1", "Shelf A"), summary("s2", "Shelf B", imageCount = 5)),
+            onDeleteStack = { deleted += it },
+            onOpenStack = { opened += it }
+        )
+
+        composeRule.onNodeWithText("2 stacks · Offline").assertIsDisplayed()
+        composeRule.onNodeWithTag("fab_new_stack").assertIsDisplayed()
+        composeRule.onNodeWithTag("stack_card_s2").assertIsDisplayed()
+        composeRule.onNodeWithText("+2").assertIsDisplayed()
+        composeRule.onNodeWithTag("delete_stack_s1").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("stack_menu_s1").performClick()
+        composeRule.onNodeWithTag("delete_stack_s1").performClick()
+        assertEquals(listOf("s1"), deleted)
+
+        composeRule.onNodeWithTag("stack_card_s2").performClick()
+        assertEquals(listOf("s2"), opened)
+    }
+
+    @Test
+    fun `new stack sheet previews the sequence and passes the draft to the picker`() {
+        var picked: Triple<String, String, Int>? = null
+        composeRule.setContent {
+            StackTaggerTheme {
+                CreateStackDialog(
+                    demoAvailable = false,
+                    onDismiss = {},
+                    onPickFromGallery = { name, prefix, start ->
+                        picked =
+                            Triple(name, prefix, start)
+                    },
+                    onCreateWithDemoImages = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("bag-01").assertExists()
+        composeRule.onNodeWithTag("input_new_stack_prefix").performTextReplacement("box-")
+        composeRule.onNodeWithTag("input_new_stack_start").performTextReplacement("7")
+        composeRule.onNodeWithText("box-07").assertExists()
+        composeRule.onNodeWithText("box-09").assertExists()
+
+        composeRule.onNodeWithTag("prefix_chip_4").performScrollTo().performClick()
+        composeRule.onNodeWithText("08").assertExists()
+        composeRule.onNodeWithTag("btn_dialog_create_demo_stack").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("btn_pick_gallery_images").performClick()
+        assertEquals(Triple("", "", 7), picked)
+    }
+
+    private fun setHome(
+        stacks: List<StackSummary>,
+        onOpenNewStackDialog: () -> Unit = {},
+        onDeleteStack: (String) -> Unit = {},
+        onOpenStack: (String) -> Unit = {}
+    ) {
+        composeRule.setContent {
+            StackTaggerTheme {
+                StacksHomeScreen(
+                    stacks = stacks,
+                    demoAvailable = false,
+                    onOpenStack = onOpenStack,
+                    onOpenNewStackDialog = onOpenNewStackDialog,
+                    onCreateDemoStack = {},
+                    onDeleteStack = onDeleteStack,
+                    onOpenSettings = {}
+                )
+            }
+        }
+    }
+
+    private fun summary(id: String, name: String, imageCount: Int = 1) = StackSummary(
+        id = id,
+        name = name,
+        createdAt = 0L,
+        imageCount = imageCount,
+        tagCount = 3,
+        coverImagePaths = List(minOf(imageCount, StackSummary.MAX_COVER_IMAGES)) {
+            "/missing/$id-$it.jpg"
+        }
+    )
+}

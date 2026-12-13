@@ -1,15 +1,14 @@
 package me.azraftaohid.stacktagger.ui.home
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,20 +18,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Collections
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,15 +49,17 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -66,6 +73,7 @@ import java.util.Locale
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.ui.countOf
+import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 import me.azraftaohid.stacktagger.ui.workspace.PhotoImportProgressDialog
 
 /**
@@ -130,6 +138,12 @@ fun StacksHomeRoute(
     importProgress?.let { PhotoImportProgressDialog(progress = it) }
 }
 
+private val CollageFallback = Color(0xFF0E1116)
+private val FrostedPill = Color(0xB8111315)
+private const val COLLAGE_HERO_FRACTION = 0.6f
+private const val COLLAGE_SIDE_FRACTION = 0.4f
+private const val COLLAGE_TILE_LIMIT = 3
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StacksHomeScreen(
@@ -142,39 +156,46 @@ fun StacksHomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasStacks = stacks.isNotEmpty()
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Sell,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
+                    if (hasStacks) {
+                        Column {
+                            Text(text = "Stacks", style = MaterialTheme.typography.headlineMedium)
+                            Text(
+                                text = "${countOf(stacks.size, "stack")} · Offline",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge
-                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Sell,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        }
                     }
                 },
                 actions = {
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = onOpenSettings,
-                        modifier = Modifier.testTag("btn_open_settings")
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .testTag("btn_open_settings")
                     ) {
                         Icon(imageVector = Icons.Outlined.Settings, contentDescription = "Settings")
                     }
@@ -185,19 +206,17 @@ fun StacksHomeScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onOpenNewStackDialog,
-                icon = {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null
-                    )
-                },
-                text = { Text(stringResource(R.string.create_new_stack)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.testTag("fab_new_stack")
-            )
+            if (hasStacks) {
+                ExtendedFloatingActionButton(
+                    onClick = onOpenNewStackDialog,
+                    icon = { Icon(imageVector = Icons.Default.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.create_new_stack)) },
+                    shape = CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.testTag("fab_new_stack")
+                )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -206,36 +225,19 @@ fun StacksHomeScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 680.dp),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 96.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (stacks.isEmpty()) {
-                    item {
-                        EmptyStacksHeroCard(
-                            demoAvailable = demoAvailable,
-                            onOpenNewStackDialog = onOpenNewStackDialog,
-                            onCreateDemoStack = onCreateDemoStack
-                        )
-                    }
-                } else {
-                    item {
-                        Text(
-                            text = "Stacks (${stacks.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
-                        )
-                    }
-
+            if (hasStacks) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 104.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     items(stacks, key = { it.id }) { stack ->
                         StackSummaryCard(
                             stack = stack,
@@ -244,101 +246,84 @@ fun StacksHomeScreen(
                         )
                     }
                 }
+            } else {
+                EmptyStacksState(
+                    demoAvailable = demoAvailable,
+                    onOpenNewStackDialog = onOpenNewStackDialog,
+                    onCreateDemoStack = onCreateDemoStack
+                )
             }
         }
     }
 }
 
 @Composable
-private fun EmptyStacksHeroCard(
+private fun EmptyStacksState(
     demoAvailable: Boolean,
     onOpenNewStackDialog: () -> Unit,
     onCreateDemoStack: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 480.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 24.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
+        EmptyStacksIllustration(
+            modifier = Modifier
+                .width(240.dp)
+                .height(170.dp)
+        )
+        Spacer(modifier = Modifier.height(28.dp))
+        Text(
+            text = stringResource(R.string.empty_stacks_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.empty_stacks_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(24.dp))
+        Button(
+            onClick = onOpenNewStackDialog,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("btn_empty_choose_photos")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.PhotoLibrary,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Create Your First Stack")
+        }
+        if (demoAvailable) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onCreateDemoStack,
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(48.dp)
+                    .testTag("btn_empty_create_demo")
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_hero_stacktagger),
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.size(18.dp)
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0x44111418),
-                                    Color(0xDD111418)
-                                )
-                            )
-                        )
-                )
-                Text(
-                    text = stringResource(R.string.empty_stacks_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(16.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.empty_stacks_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Button(
-                    onClick = onOpenNewStackDialog,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("btn_empty_choose_photos")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PhotoLibrary,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Choose Photos")
-                }
-                if (demoAvailable) {
-                    OutlinedButton(
-                        onClick = onCreateDemoStack,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btn_empty_create_demo")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.create_demo_stack))
-                    }
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.create_demo_stack))
             }
         }
     }
@@ -352,120 +337,178 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
         "%1${'$'}tb %1${'$'}te, %1${'$'}tH:%1${'$'}tM",
         Date(stack.createdAt)
     )
+    val shape = RoundedCornerShape(20.dp)
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        onClick = onClick,
+        shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(16.dp)
-            )
             .testTag("stack_card_${stack.id}")
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            CoverCollage(paths = stack.coverImagePaths, imageCount = stack.imageCount)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, top = 6.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stack.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .testTag("delete_stack_${stack.id}")
-                ) {
+                Text(
+                    text = stack.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                StackCardMenu(stack = stack, onDelete = onDelete)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+            ) {
+                Text(
+                    text = formattedDate,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                CountPill(
+                    text = countOf(stack.imageCount, "photo"),
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                CountPill(
+                    text = countOf(stack.tagCount, "tag"),
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    content = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackCardMenu(stack: StackSummary, onDelete: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("stack_menu_${stack.id}")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = "Actions for ${stack.name}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Delete Stack", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Delete ${stack.name}",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error
                     )
-                }
+                },
+                onClick = {
+                    expanded = false
+                    onDelete()
+                },
+                modifier = Modifier.testTag("delete_stack_${stack.id}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun CountPill(text: String, container: Color, content: Color) {
+    Text(
+        text = text,
+        style = MonoTypography.small,
+        color = content,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(container)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    )
+}
+
+/** 1 photo full-bleed, 2 split evenly, 3+ as a 60% hero beside two stacked tiles. */
+@Composable
+private fun CoverCollage(paths: List<String>, imageCount: Int) {
+    val gutter = 3.dp
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(148.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CollageFallback)
+    ) {
+        when {
+            paths.isEmpty() -> Unit
+
+            paths.size == 1 -> CoverTile(paths[0], Modifier.fillMaxSize())
+
+            paths.size == 2 -> Row(
+                horizontalArrangement = Arrangement.spacedBy(gutter),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                CoverTile(paths[0], Modifier.weight(1f).fillMaxHeight())
+                CoverTile(paths[1], Modifier.weight(1f).fillMaxHeight())
             }
 
-            if (stack.coverImagePaths.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+            else -> Row(
+                horizontalArrangement = Arrangement.spacedBy(gutter),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                CoverTile(paths[0], Modifier.weight(COLLAGE_HERO_FRACTION).fillMaxHeight())
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(gutter),
+                    modifier = Modifier.weight(COLLAGE_SIDE_FRACTION).fillMaxHeight()
                 ) {
-                    stack.coverImagePaths.forEach { path ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(72.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF0E1116))
-                        ) {
-                            AsyncImage(
-                                model = File(path),
-                                // Decorative: the card already announces its name and counts.
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                    CoverTile(paths[1], Modifier.weight(1f).fillMaxWidth())
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        CoverTile(paths[2], Modifier.fillMaxSize())
+                        if (imageCount > COLLAGE_TILE_LIMIT) {
+                            Text(
+                                text = "+${imageCount - COLLAGE_TILE_LIMIT}",
+                                style = MonoTypography.small,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp)
+                                    .clip(CircleShape)
+                                    .background(FrostedPill)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
             }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Collections,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = countOf(stack.imageCount, "photo"),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Sell,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = countOf(stack.tagCount, "tag"),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
         }
+    }
+}
+
+@Composable
+private fun CoverTile(path: String, modifier: Modifier) {
+    Box(modifier = modifier.background(CollageFallback)) {
+        AsyncImage(
+            model = File(path),
+            // Decorative: the card already announces its name and counts.
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
