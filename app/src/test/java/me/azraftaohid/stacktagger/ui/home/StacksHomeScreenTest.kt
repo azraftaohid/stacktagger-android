@@ -1,15 +1,19 @@
 package me.azraftaohid.stacktagger.ui.home
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +60,17 @@ class StacksHomeScreenTest {
 
         composeRule.onNodeWithTag("stack_card_s2").performClick()
         assertEquals(listOf("s2"), opened)
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h891dp")
+    fun `stack cards stay within the 680dp reading width on wide screens`() {
+        setHome(stacks = listOf(summary("s1", "Shelf A")))
+
+        val width = composeRule.onNodeWithTag("stack_card_s1").getUnclippedBoundsInRoot().width
+        // 680dp list minus 16dp side padding on each side; a reversed modifier order fills 900dp.
+        assertTrue("card width $width exceeds 680dp", width <= 680.dp)
+        assertTrue("card width $width did not fill the capped list", width >= 640.dp)
     }
 
     @Test

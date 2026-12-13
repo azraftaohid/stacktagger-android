@@ -1,16 +1,12 @@
 package me.azraftaohid.stacktagger.ui.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,47 +14,43 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.ui.components.SequencePreviewStrip
+import me.azraftaohid.stacktagger.ui.components.StudioModalSheet
+import me.azraftaohid.stacktagger.ui.components.StudioPillButton
 import me.azraftaohid.stacktagger.ui.components.StudioSheetHeader
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 private val QuickPrefixes = listOf("bag-", "box-", "item-", "#", "")
 private const val PREVIEW_COUNT = 3
 
+/** Keeps the start value inside `Int` so a long entry is cut, not silently reset to 1. */
+private const val MAX_START_DIGITS = 9
+
 /**
  * New-stack sheet: a live preview of the first tags, name/prefix/start fields with quick prefix
  * chips, and Choose Photos (plus Load Sample Stack when demo content is available).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateStackDialog(
     demoAvailable: Boolean,
@@ -73,12 +65,7 @@ fun CreateStackDialog(
     }
     val parsedStart = startValText.toIntOrNull() ?: StacksHomeViewModel.DEFAULT_START_VALUE
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer
-    ) {
+    StudioModalSheet(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
@@ -91,7 +78,15 @@ fun CreateStackDialog(
                 onClose = onDismiss,
                 closeTestTag = "btn_cancel_new_stack"
             )
-            FirstTagsPreview(prefix = prefix, start = parsedStart)
+            SequencePreviewStrip(
+                title = "First tags",
+                labels = SequenceFormatter.previewSequence(
+                    IncrementConfig(prefix = prefix, startValue = parsedStart),
+                    startAt = parsedStart,
+                    count = PREVIEW_COUNT
+                ),
+                previewTestTag = "new_stack_preview"
+            )
 
             LabeledField(label = "Stack Name") {
                 OutlinedTextField(
@@ -122,7 +117,9 @@ fun CreateStackDialog(
                 LabeledField(label = "Start #", modifier = Modifier.weight(1f)) {
                     OutlinedTextField(
                         value = startValText,
-                        onValueChange = { startValText = it.filter { ch -> ch.isDigit() } },
+                        onValueChange = { input ->
+                            startValText = input.filter(Char::isDigit).take(MAX_START_DIGITS)
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -138,115 +135,78 @@ fun CreateStackDialog(
                 modifier = Modifier.horizontalScroll(rememberScrollState())
             ) {
                 QuickPrefixes.forEachIndexed { index, value ->
-                    val selected = prefix == value
-                    FilterChip(
-                        selected = selected,
+                    QuickPrefixChip(
+                        value = value,
+                        selected = prefix == value,
                         onClick = { prefix = value },
-                        label = { Text(if (value.isEmpty()) "None" else value) },
-                        leadingIcon = if (selected) {
-                            {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                        ),
                         modifier = Modifier.testTag("prefix_chip_$index")
                     )
                 }
             }
 
-            Button(
+            StudioPillButton(
+                text = "Choose Photos",
                 onClick = { onPickFromGallery(stackName, prefix, parsedStart) },
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("btn_pick_gallery_images")
-            ) {
-                Icon(
-                    Icons.Outlined.PhotoLibrary,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Choose Photos")
-            }
+                icon = Icons.Outlined.PhotoLibrary,
+                modifier = Modifier.testTag("btn_pick_gallery_images")
+            )
             if (demoAvailable) {
-                OutlinedButton(
+                DemoStackOutlinedButton(
                     onClick = onCreateWithDemoImages,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("btn_dialog_create_demo_stack")
-                ) {
-                    Icon(
-                        Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.create_demo_stack))
-                }
+                    modifier = Modifier.testTag("btn_dialog_create_demo_stack")
+                )
             }
         }
     }
 }
 
+/** Tonal quick-prefix chip; prefix values render in mono, `None` in the UI sans. */
 @Composable
-private fun FirstTagsPreview(prefix: String, start: Int) {
-    val labels = SequenceFormatter.previewSequence(
-        IncrementConfig(prefix = prefix, startValue = start),
-        startAt = start,
-        count = PREVIEW_COUNT
-    )
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = "FIRST TAGS",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .testTag("new_stack_preview")
-        ) {
-            labels.forEachIndexed { index, label ->
-                if (index > 0) {
-                    Text(text = "→", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(
-                    text = label,
-                    style = MonoTypography.medium,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+private fun QuickPrefixChip(
+    value: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            if (value.isEmpty()) {
+                Text("None")
+            } else {
+                Text(text = value, style = MonoTypography.medium)
+            }
+        },
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-        }
-    }
+        } else {
+            null
+        },
+        shape = CircleShape,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colors.surfaceContainerHigh,
+            labelColor = colors.onSurface,
+            selectedContainerColor = colors.primary,
+            selectedLabelColor = colors.onPrimary,
+            selectedLeadingIconColor = colors.onPrimary
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = colors.outlineVariant,
+            selectedBorderColor = Color.Transparent,
+            borderWidth = 1.dp
+        ),
+        modifier = modifier
+    )
 }
 
 @Composable

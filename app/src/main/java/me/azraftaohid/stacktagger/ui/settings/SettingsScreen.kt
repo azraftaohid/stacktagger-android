@@ -18,7 +18,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -46,13 +45,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.azraftaohid.stacktagger.domain.model.AppSettings
+import me.azraftaohid.stacktagger.ui.components.StudioSectionOverline
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
-private val CardShape = RoundedCornerShape(20.dp)
-private val FooterShape = RoundedCornerShape(16.dp)
 private const val SELECTED_ROW_ALPHA = 0.45f
 
 /** The `settings` destination: binds [SettingsScreen] to [viewModel]. */
@@ -83,20 +80,29 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("btn_settings_back")) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                title = { Text("Settings", style = MaterialTheme.typography.titleLarge) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("btn_settings_back")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
+                    },
+                    title = { Text("Settings", style = MaterialTheme.typography.titleLarge) },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
                 )
-            )
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
+            }
         }
     ) { innerPadding ->
         if (settings == null) return@Scaffold
@@ -133,18 +139,13 @@ fun SettingsScreen(
     }
 }
 
-/** A tracked uppercase label above one grouped, hairline-bordered card. */
+/** A [StudioSectionOverline] label above one grouped, hairline-bordered card. */
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        StudioSectionOverline(text = title, modifier = Modifier.padding(horizontal = 4.dp))
         Surface(
-            shape = CardShape,
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth()
@@ -181,7 +182,7 @@ private fun KeepPhotoMetadataRow(checked: Boolean, onCheckedChange: (Boolean) ->
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Keep photo metadata on export",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                style = MaterialTheme.typography.titleSmall
             )
             Text(
                 text = "Preserve original date, camera and location EXIF on exported JPEGs. " +
@@ -244,7 +245,7 @@ private fun ImportSizeRow(option: Int, selected: Boolean, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "$option px",
-                    style = MaterialTheme.typography.bodyLarge.merge(MonoTypography.large)
+                    style = MonoTypography.large
                 )
                 if (option == AppSettings.DEFAULT_MAX_IMPORT_DIMENSION) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -302,7 +303,7 @@ private fun OfflineTrustCard() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainer, FooterShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
             .padding(16.dp)
     ) {
         Icon(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -41,7 +41,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -50,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,7 +72,9 @@ import java.util.Date
 import java.util.Locale
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.ui.components.StudioPillButton
 import me.azraftaohid.stacktagger.ui.countOf
+import me.azraftaohid.stacktagger.ui.theme.FrostedOverlay
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 import me.azraftaohid.stacktagger.ui.workspace.PhotoImportProgressDialog
 
@@ -138,8 +140,11 @@ fun StacksHomeRoute(
     importProgress?.let { PhotoImportProgressDialog(progress = it) }
 }
 
-private val CollageFallback = Color(0xFF0E1116)
-private val FrostedPill = Color(0xB8111315)
+// Title line (24sp) starts 10dp below the collage; the 48dp menu target is centred on it and
+// nudged 8dp into the card padding so its dots sit above the tag pill.
+private val MenuOffsetX = 8.dp
+private val MenuOffsetY = (-2).dp
+private val MenuTitleClearance = 32.dp
 private const val COLLAGE_HERO_FRACTION = 0.6f
 private const val COLLAGE_SIDE_FRACTION = 0.4f
 private const val COLLAGE_TILE_LIMIT = 3
@@ -228,8 +233,8 @@ fun StacksHomeScreen(
             if (hasStacks) {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 680.dp),
+                        .widthIn(max = 680.dp)
+                        .fillMaxWidth(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -267,8 +272,8 @@ private fun EmptyStacksState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .fillMaxSize()
             .widthIn(max = 480.dp)
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 24.dp)
     ) {
@@ -291,57 +296,46 @@ private fun EmptyStacksState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
-        Button(
+        StudioPillButton(
+            text = "Create Your First Stack",
             onClick = onOpenNewStackDialog,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("btn_empty_choose_photos")
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.PhotoLibrary,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Create Your First Stack")
-        }
+            icon = Icons.Outlined.PhotoLibrary,
+            modifier = Modifier.testTag("btn_empty_choose_photos")
+        )
         if (demoAvailable) {
             Spacer(modifier = Modifier.height(10.dp))
-            OutlinedButton(
+            DemoStackOutlinedButton(
                 onClick = onCreateDemoStack,
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("btn_empty_create_demo")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.create_demo_stack))
-            }
+                modifier = Modifier.testTag("btn_empty_create_demo")
+            )
         }
     }
 }
 
+/** Quiet outlined pill that loads the debug-only sample stack; compose only when demo is on. */
+@Composable
+internal fun DemoStackOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    StudioPillButton(
+        text = stringResource(R.string.create_demo_stack),
+        onClick = onClick,
+        outlined = true,
+        icon = Icons.Outlined.AutoAwesome,
+        minHeight = 48.dp,
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete: () -> Unit) {
+    val locale = Locale.getDefault()
     // Same output as the former "MMM d, HH:mm" pattern, without java.text.
-    val formattedDate = String.format(
-        Locale.getDefault(),
-        "%1${'$'}tb %1${'$'}te, %1${'$'}tH:%1${'$'}tM",
-        Date(stack.createdAt)
-    )
-    val shape = RoundedCornerShape(20.dp)
+    val formattedDate = remember(stack.createdAt, locale) {
+        String.format(locale, "%1${'$'}tb %1${'$'}te, %1${'$'}tH:%1${'$'}tM", Date(stack.createdAt))
+    }
 
     Card(
         onClick = onClick,
-        shape = shape,
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
@@ -352,44 +346,52 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             CoverCollage(paths = stack.coverImagePaths, imageCount = stack.imageCount)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp, top = 6.dp)
-            ) {
-                Text(
-                    text = stack.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                StackCardMenu(stack = stack, onDelete = onDelete)
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
-            ) {
-                Text(
-                    text = formattedDate,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f)
-                )
-                CountPill(
-                    text = countOf(stack.imageCount, "photo"),
-                    container = MaterialTheme.colorScheme.secondaryContainer,
-                    content = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-                CountPill(
-                    text = countOf(stack.tagCount, "tag"),
-                    container = MaterialTheme.colorScheme.primaryContainer,
-                    content = MaterialTheme.colorScheme.onPrimaryContainer
+            // The menu button floats over the title line so its 48dp touch target does not push
+            // the date row down; the footer stays as tight as a two-line caption.
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)
+                ) {
+                    Text(
+                        text = stack.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(end = MenuTitleClearance)
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CountPill(
+                            text = countOf(stack.imageCount, "photo"),
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        CountPill(
+                            text = countOf(stack.tagCount, "tag"),
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+                StackCardMenu(
+                    stack = stack,
+                    onDelete = onDelete,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = MenuOffsetX, y = MenuOffsetY)
                 )
             }
         }
@@ -397,9 +399,9 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
 }
 
 @Composable
-private fun StackCardMenu(stack: StackSummary, onDelete: () -> Unit) {
+private fun StackCardMenu(stack: StackSummary, onDelete: () -> Unit, modifier: Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Box {
+    Box(modifier = modifier) {
         IconButton(
             onClick = { expanded = true },
             modifier = Modifier.testTag("stack_menu_${stack.id}")
@@ -453,7 +455,7 @@ private fun CoverCollage(paths: List<String>, imageCount: Int) {
             .fillMaxWidth()
             .height(148.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(CollageFallback)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         when {
             paths.isEmpty() -> Unit
@@ -489,7 +491,7 @@ private fun CoverCollage(paths: List<String>, imageCount: Int) {
                                     .align(Alignment.BottomEnd)
                                     .padding(6.dp)
                                     .clip(CircleShape)
-                                    .background(FrostedPill)
+                                    .background(FrostedOverlay)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -502,7 +504,7 @@ private fun CoverCollage(paths: List<String>, imageCount: Int) {
 
 @Composable
 private fun CoverTile(path: String, modifier: Modifier) {
-    Box(modifier = modifier.background(CollageFallback)) {
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         AsyncImage(
             model = File(path),
             // Decorative: the card already announces its name and counts.

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -12,10 +13,12 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import java.util.Locale
 import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import org.junit.Assert.assertEquals
@@ -76,6 +79,21 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag("radio_import_size_2048").performScrollTo().performClick()
         composeRule.onNodeWithTag("radio_import_size_2048").assertIsSelected()
         assertEquals(listOf(4096, 2048), chosen)
+    }
+
+    @Test
+    fun `section overlines stay ASCII under a Turkish default locale`() {
+        val original = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+        try {
+            setSettings()
+
+            composeRule.onNodeWithText("IMPORT RESOLUTION").assertIsDisplayed()
+            composeRule.onNodeWithText("EXPORT & PRIVACY").assertIsDisplayed()
+            composeRule.onAllNodesWithText("İ", substring = true).assertCountEquals(0)
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 
     private fun setSettings(
