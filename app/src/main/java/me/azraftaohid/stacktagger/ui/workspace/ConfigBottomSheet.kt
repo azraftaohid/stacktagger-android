@@ -1,5 +1,6 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,32 +11,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Numbers
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -50,8 +46,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -64,7 +72,12 @@ import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.components.StudioSegmentedToggle
+import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 import me.azraftaohid.stacktagger.ui.theme.TagPresetColors
+
+private const val COLOR_TARGET_FILL = 0
+private const val COLOR_TARGET_TEXT = 1
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,7 +145,8 @@ fun ConfigBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
             modifier = Modifier
@@ -140,35 +154,13 @@ fun ConfigBottomSheet(
                 .navigationBarsPadding()
                 .padding(bottom = 16.dp)
         ) {
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Sequence") },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Numbers,
-                            contentDescription = "Sequence Settings"
-                        )
-                    },
-                    modifier = Modifier.testTag("tab_increment_settings")
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Style") },
-                    icon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Palette,
-                            contentDescription = "Tag Style"
-                        )
-                    },
-                    modifier = Modifier.testTag("tab_style_customizer")
-                )
-            }
+            StudioSegmentedToggle(
+                options = listOf("Sequence", "Style"),
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                optionTestTags = listOf("tab_increment_settings", "tab_style_customizer"),
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
 
             if (selectedTab == 0) {
                 IncrementSettingsTabContent(
@@ -222,36 +214,61 @@ private fun IncrementSettingsTabContent(
     previewSequence: List<String>,
     onSave: () -> Unit
 ) {
+    val fieldShape = RoundedCornerShape(14.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+        // The next tags as miniature pills joined by arrows; TalkBack reads one string.
+        val colors = MaterialTheme.colorScheme
+        val stageShape = RoundedCornerShape(14.dp)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(stageShape)
+                .background(colors.surfaceContainerLowest)
+                .border(1.dp, colors.outlineVariant, stageShape)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            Row(
+            Text(
+                text = "UPCOMING SEQUENCE",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .testTag("sequence_live_preview_text")
+                    .clearAndSetSemantics {
+                        text = AnnotatedString(previewSequence.joinToString(" → "))
+                    }
             ) {
-                Text(
-                    text = "Preview",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Text(
-                    text = previewSequence.joinToString(" → "),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("sequence_live_preview_text")
-                )
+                previewSequence.forEachIndexed { index, label ->
+                    if (index > 0) {
+                        Text(
+                            text = "→",
+                            style = MonoTypography.small,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
+                    Text(
+                        text = label,
+                        style = MonoTypography.small.copy(fontWeight = FontWeight.Bold),
+                        color = colors.onPrimary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.primary)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
 
@@ -264,6 +281,8 @@ private fun IncrementSettingsTabContent(
                 onValueChange = onPrefixChange,
                 label = { Text("Prefix") },
                 singleLine = true,
+                textStyle = MonoTypography.large.copy(fontWeight = FontWeight.Medium),
+                shape = fieldShape,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("input_prefix")
@@ -272,7 +291,10 @@ private fun IncrementSettingsTabContent(
                 value = suffix,
                 onValueChange = onSuffixChange,
                 label = { Text("Suffix") },
+                placeholder = { Text("Optional") },
                 singleLine = true,
+                textStyle = MonoTypography.large.copy(fontWeight = FontWeight.Medium),
+                shape = fieldShape,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("input_suffix")
@@ -289,6 +311,8 @@ private fun IncrementSettingsTabContent(
                 label = { Text("Next Value") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
+                textStyle = MonoTypography.large.copy(fontWeight = FontWeight.Medium),
+                shape = fieldShape,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("input_next_counter")
@@ -299,65 +323,51 @@ private fun IncrementSettingsTabContent(
                 label = { Text("Step") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
+                textStyle = MonoTypography.large.copy(fontWeight = FontWeight.Medium),
+                shape = fieldShape,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("input_step_size")
             )
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "Step:",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1, 2, 5, 10).forEach { preset ->
-                FilterChip(
+                StudioChip(
+                    text = "+$preset",
                     selected = stepValText == preset.toString(),
                     onClick = { onStepValChange(preset.toString()) },
-                    label = { Text("+$preset") },
                     modifier = Modifier.testTag("step_preset_$preset")
                 )
             }
         }
 
-        Text(
-            text = "Format",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        SectionLabel("Format")
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             IncrementStrategy.entries.forEach { item ->
-                FilterChip(
-                    selected = (strategy == item),
+                StudioChip(
+                    text = item.displayName,
+                    selected = strategy == item,
                     onClick = { onStrategyChange(item) },
-                    label = { Text(item.displayName) },
                     modifier = Modifier.testTag("strategy_chip_${item.name}")
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
-        Button(
+        PillCta(
+            text = "Save Sequence",
             onClick = onSave,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+                .padding(top = 6.dp)
                 .testTag("save_increment_config_button")
-        ) {
-            Text("Save")
-        }
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagStyleCustomizerTabContent(
     previewLabel: String,
@@ -370,6 +380,7 @@ private fun TagStyleCustomizerTabContent(
     onBorderColorChange: (Long) -> Unit,
     onApplyStyle: () -> Unit
 ) {
+    var colorTarget by rememberSaveable { mutableIntStateOf(COLOR_TARGET_FILL) }
     val previewMetrics = remember(draftStyle) {
         TagMetricsCalculator.compute(
             imageWidthPx = 560f,
@@ -377,182 +388,359 @@ private fun TagStyleCustomizerTabContent(
             style = draftStyle
         )
     }
+    val colors = MaterialTheme.colorScheme
+    val stageShape = RoundedCornerShape(16.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(96.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF141820))
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                .clip(stageShape)
+                .background(colors.surfaceContainerLowest)
+                .border(1.dp, colors.outlineVariant, stageShape)
         ) {
             TagBadgeVisual(
                 measured = rememberMeasuredTag(previewLabel, draftStyle, previewMetrics),
                 style = draftStyle,
                 metrics = previewMetrics
             )
+            Text(
+                text = "Live preview",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
 
-        Text(
-            text = "Shape",
-            style = MaterialTheme.typography.titleSmall
+        SectionLabel("Shape")
+        ShapeTileRow(
+            selected = draftStyle.shapeStyle,
+            onSelect = onShapeStyleChange,
+            showLabels = true,
+            testTagPrefix = "shape_chip"
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            TagShapeStyle.entries.forEach { item ->
-                FilterChip(
-                    selected = draftStyle.shapeStyle == item,
-                    onClick = { onShapeStyleChange(item) },
-                    label = { Text(item.displayName) },
-                    modifier = Modifier.testTag("shape_chip_${item.name}")
-                )
-            }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Size",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = "${(draftStyle.sizeScale * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Slider(
+        PercentSlider(
+            title = "Size",
             value = draftStyle.sizeScale,
             onValueChange = onSizeScaleChange,
             valueRange = 0.6f..1.8f,
-            modifier = Modifier.testTag("slider_tag_size")
+            testTag = "slider_tag_size"
         )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Opacity",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = "${(draftStyle.backgroundAlpha * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Slider(
+        PercentSlider(
+            title = "Opacity",
             value = draftStyle.backgroundAlpha,
             onValueChange = onBgAlphaChange,
             valueRange = 0.2f..1.0f,
-            modifier = Modifier.testTag("slider_tag_opacity")
+            testTag = "slider_tag_opacity"
         )
 
+        SectionLabel("Colors")
+        StudioSegmentedToggle(
+            options = listOf("Fill", "Text", "Border"),
+            selectedIndex = colorTarget,
+            onSelect = { colorTarget = it },
+            optionTestTags = listOf("color_target_fill", "color_target_text", "color_target_border")
+        )
         ColorSwatchRow(
-            title = "Background",
-            selectedArgb = draftStyle.backgroundColorArgb,
-            onSelectArgb = onBgColorChange,
-            tagPrefix = "bg_color"
+            selectedArgb = when (colorTarget) {
+                COLOR_TARGET_FILL -> draftStyle.backgroundColorArgb
+                COLOR_TARGET_TEXT -> draftStyle.textColorArgb
+                else -> draftStyle.borderColorArgb
+            },
+            onSelectArgb = when (colorTarget) {
+                COLOR_TARGET_FILL -> onBgColorChange
+                COLOR_TARGET_TEXT -> onTextColorChange
+                else -> onBorderColorChange
+            },
+            tagPrefix = when (colorTarget) {
+                COLOR_TARGET_FILL -> "bg_color"
+                COLOR_TARGET_TEXT -> "text_color"
+                else -> "border_color"
+            }
         )
 
-        ColorSwatchRow(
-            title = "Text",
-            selectedArgb = draftStyle.textColorArgb,
-            onSelectArgb = onTextColorChange,
-            tagPrefix = "text_color"
-        )
-
-        ColorSwatchRow(
-            title = "Border",
-            selectedArgb = draftStyle.borderColorArgb,
-            onSelectArgb = onBorderColorChange,
-            tagPrefix = "border_color"
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Button(
+        PillCta(
+            text = "Apply Style",
             onClick = onApplyStyle,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+                .padding(top = 6.dp)
                 .testTag("save_apply_style_button")
-        ) {
-            Text("Apply Style")
-        }
+        )
     }
 }
 
 @Composable
-fun ColorSwatchRow(
+internal fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+/** A full-width 52 dp pill primary button. */
+@Composable
+internal fun PillCta(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        shape = CircleShape,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** A titled slider with its value as a mono percentage on the right. */
+@Composable
+internal fun PercentSlider(
     title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    testTag: String? = null
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "${(value * 100).roundToInt()}%",
+                style = MonoTypography.medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier
+        )
+    }
+}
+
+/** A compact rounded tonal chip with mono text; selected chips get a vermilion outline. */
+@Composable
+private fun StudioChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val chipShape = RoundedCornerShape(10.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .clip(chipShape)
+            .background(if (selected) colors.primaryContainer else colors.surfaceContainerHigh)
+            .border(
+                width = 1.dp,
+                color = if (selected) colors.primary else colors.outlineVariant,
+                shape = chipShape
+            )
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(horizontal = 14.dp)
+    ) {
+        Text(
+            text = text,
+            style = MonoTypography.medium,
+            color = if (selected) colors.onPrimaryContainer else colors.onSurface
+        )
+    }
+}
+
+/** Five equal-width tiles, one per [TagShapeStyle], each drawing a miniature glyph. */
+@Composable
+internal fun ShapeTileRow(
+    selected: TagShapeStyle,
+    onSelect: (TagShapeStyle) -> Unit,
+    showLabels: Boolean,
+    modifier: Modifier = Modifier,
+    testTagPrefix: String? = null
+) {
+    val colors = MaterialTheme.colorScheme
+    val tileShape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        TagShapeStyle.entries.forEach { shape ->
+            val isSelected = shape == selected
+            val label = if (shape == TagShapeStyle.RECTANGLE) "Rect" else shape.displayName
+            val ink = if (isSelected) colors.primary else colors.onSurfaceVariant
+            val tileFill = if (isSelected) colors.primaryContainer else colors.surfaceContainerHigh
+            val labelInk = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant
+            val a11yLabel = if (showLabels) {
+                Modifier
+            } else {
+                Modifier.semantics { contentDescription = label }
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(if (showLabels) 64.dp else 48.dp)
+                    .clip(tileShape)
+                    .background(tileFill)
+                    .border(
+                        width = 1.dp,
+                        color = if (isSelected) colors.primary else colors.outlineVariant,
+                        shape = tileShape
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        onClick = { onSelect(shape) },
+                        role = Role.RadioButton
+                    )
+                    .then(a11yLabel)
+                    .then(
+                        if (testTagPrefix != null) {
+                            Modifier.testTag("${testTagPrefix}_${shape.name}")
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                Canvas(modifier = Modifier.size(20.dp)) { drawShapeGlyph(shape, ink) }
+                if (showLabels) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = labelInk,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Draws a minimal outline glyph of [shape] filling this draw scope. */
+private fun DrawScope.drawShapeGlyph(shape: TagShapeStyle, color: Color) {
+    val stroke = Stroke(width = 1.6.dp.toPx())
+    val w = size.width
+    val h = size.height
+    when (shape) {
+        TagShapeStyle.PILL_BADGE -> drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.05f, h * 0.25f),
+            size = Size(w * 0.9f, h * 0.5f),
+            cornerRadius = CornerRadius(h * 0.25f, h * 0.25f),
+            style = stroke
+        )
+
+        TagShapeStyle.CIRCLE -> drawCircle(color = color, radius = w * 0.42f, style = stroke)
+
+        TagShapeStyle.RECTANGLE -> drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.05f, h * 0.2f),
+            size = Size(w * 0.9f, h * 0.6f),
+            cornerRadius = CornerRadius(h * 0.05f, h * 0.05f),
+            style = stroke
+        )
+
+        TagShapeStyle.PIN_MARKER -> {
+            val radius = w * 0.24f
+            val center = Offset(w / 2f, h * 0.34f)
+            drawCircle(color = color, radius = radius, center = center, style = stroke)
+            drawLine(
+                color = color,
+                start = Offset(center.x, center.y + radius),
+                end = Offset(center.x, h * 0.95f),
+                strokeWidth = stroke.width
+            )
+        }
+
+        TagShapeStyle.TEXT_ONLY_OUTLINE -> drawRect(
+            color = color,
+            topLeft = Offset(w * 0.1f, h * 0.2f),
+            size = Size(w * 0.8f, h * 0.6f),
+            style = Stroke(
+                width = stroke.width,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))
+            )
+        )
+    }
+}
+
+/**
+ * One horizontal row of [TagPresetColors], tagged `${tagPrefix}_swatches`; each swatch is tagged
+ * `${tagPrefix}_swatch_$index`.
+ */
+@Composable
+fun ColorSwatchRow(
     selectedArgb: Long,
     onSelectArgb: (Long) -> Unit,
-    tagPrefix: String
+    tagPrefix: String,
+    modifier: Modifier = Modifier
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 2.dp)
-        ) {
-            TagPresetColors.forEachIndexed { index, argb ->
-                val isSelected = selectedArgb == argb
-                val swatchColor = Color(argb)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(swatchColor)
-                        .border(
-                            width = if (isSelected) 3.dp else 1.dp,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                Color(
-                                    0x66FFFFFF
-                                )
-                            },
-                            shape = CircleShape
-                        )
-                        .clickable { onSelectArgb(argb) }
-                        .testTag("${tagPrefix}_swatch_$index")
-                ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Selected color",
-                            tint = if (argb == 0xFFFFFFFFL ||
-                                argb == 0xFFF59E0BL
-                            ) {
-                                Color.Black
-                            } else {
-                                Color.White
-                            },
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+    val ring = MaterialTheme.colorScheme.primary
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 2.dp)
+            .testTag("${tagPrefix}_swatches")
+    ) {
+        TagPresetColors.forEachIndexed { index, argb ->
+            val isSelected = selectedArgb == argb
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelectArgb(argb) }
+                    .testTag("${tagPrefix}_swatch_$index")
+                    .then(
+                        if (isSelected) {
+                            Modifier
+                                .border(2.dp, ring, CircleShape)
+                                .padding(2.dp)
+                                .border(2.dp, Color.White, CircleShape)
+                                .padding(2.dp)
+                        } else {
+                            Modifier.padding(3.dp)
+                        }
+                    )
+                    .clip(CircleShape)
+                    .background(Color(argb))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected color",
+                        tint = if (argb == 0xFFFFFFFFL || argb == 0xFFF59E0BL) {
+                            Color.Black
+                        } else {
+                            Color.White
+                        },
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }

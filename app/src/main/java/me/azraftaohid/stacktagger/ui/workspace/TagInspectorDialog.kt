@@ -2,43 +2,60 @@ package me.azraftaohid.stacktagger.ui.workspace
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
 import me.azraftaohid.stacktagger.domain.model.TagItem
-import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.countOf
+import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Image size the header badge is measured against, so it renders at a compact chip size. */
+private const val HEADER_BADGE_REFERENCE_PX = 400f
+
+/**
+ * Edits one tag in a compact bottom sheet with a light scrim, so the photo and the tag being
+ * edited stay visible above it.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagInspectorDialog(
     tag: TagItem,
@@ -67,108 +84,164 @@ fun TagInspectorDialog(
         return
     }
 
-    AlertDialog(
+    val draftStyle = tag.style.copy(
+        shapeStyle = shapeStyle,
+        sizeScale = sizeScale,
+        backgroundColorArgb = bgColorArgb
+    )
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Edit Tag")
-                TextButton(
-                    onClick = {
-                        if (needsConfirmation) {
-                            showDeleteConfirmStep = true
-                        } else {
-                            onDeleteTag(false, false)
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    ),
-                    modifier = Modifier.testTag("btn_delete_tag")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Delete")
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        scrimColor = Color.Black.copy(alpha = 0.35f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            InspectorHeader(
+                label = labelText.ifBlank { tag.label },
+                // The header keeps a fixed size so dragging the size slider does not shift it.
+                style = draftStyle.copy(sizeScale = 1f),
+                deletePrompt = deletePrompt,
+                onDelete = {
+                    if (needsConfirmation) {
+                        showDeleteConfirmStep = true
+                    } else {
+                        onDeleteTag(false, false)
+                    }
                 }
-            }
-        },
-        text = {
+            )
+
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
             ) {
                 OutlinedTextField(
                     value = labelText,
                     onValueChange = { labelText = it },
-                    label = { Text("Label") },
+                    label = { Text("Tag Label") },
                     singleLine = true,
+                    textStyle = MonoTypography.large,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_edit_tag_label")
                 )
 
-                Text(
-                    text = "Shape",
-                    style = MaterialTheme.typography.titleSmall
+                SectionLabel("Shape")
+                ShapeTileRow(
+                    selected = shapeStyle,
+                    onSelect = { shapeStyle = it },
+                    showLabels = false,
+                    testTagPrefix = "inspector_shape"
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TagShapeStyle.entries.forEach { shape ->
-                        FilterChip(
-                            selected = shapeStyle == shape,
-                            onClick = { shapeStyle = shape },
-                            label = { Text(shape.displayName) }
-                        )
-                    }
-                }
 
-                Text(
-                    text = "Size",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Slider(
+                PercentSlider(
+                    title = "Size",
                     value = sizeScale,
                     onValueChange = { sizeScale = it },
                     valueRange = 0.6f..1.8f
                 )
 
+                SectionLabel("Colors")
                 ColorSwatchRow(
-                    title = "Color",
                     selectedArgb = bgColorArgb,
                     onSelectArgb = { bgColorArgb = it },
                     tagPrefix = "inspector_bg"
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val updatedStyle = tag.style.copy(
-                        shapeStyle = shapeStyle,
-                        sizeScale = sizeScale,
-                        backgroundColorArgb = bgColorArgb
-                    )
-                    onSaveEdits(labelText, updatedStyle)
-                },
-                modifier = Modifier.testTag("btn_save_tag_edits")
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                Button(
+                    onClick = { onSaveEdits(labelText, draftStyle) },
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("btn_save_tag_edits")
+                ) {
+                    Text("Save Changes")
+                }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun InspectorHeader(
+    label: String,
+    style: TagStyle,
+    deletePrompt: TagDeletePrompt,
+    onDelete: () -> Unit
+) {
+    val metrics = remember(style) {
+        TagMetricsCalculator.compute(
+            imageWidthPx = HEADER_BADGE_REFERENCE_PX,
+            imageHeightPx = HEADER_BADGE_REFERENCE_PX,
+            style = style
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TagBadgeVisual(
+            measured = rememberMeasuredTag(label, style, metrics),
+            style = style,
+            metrics = metrics
+        )
+        if (deletePrompt.hasDuplicates) {
+            val where = if (deletePrompt.matchingPhotoCount == 1) {
+                "on this photo"
+            } else {
+                "across ${countOf(deletePrompt.matchingPhotoCount, "photo")}"
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = "${deletePrompt.matchingTagCount}× $where",
+                    style = MonoTypography.small,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        FilledIconButton(
+            onClick = onDelete,
+            shape = RoundedCornerShape(12.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.error
+            ),
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("btn_delete_tag")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = "Delete tag"
+            )
+        }
+    }
 }
 
 /** One way to delete a tag, offered as a button in the confirmation dialog. */
@@ -238,8 +311,28 @@ private fun DeleteTagConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Delete “$label”?") },
-        text = { Text(deleteMessageOf(label, prompt)) },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = {
+            Text(
+                text = "Delete “$label”?",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        },
+        text = {
+            Text(
+                text = deleteMessageOf(label, prompt),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
         confirmButton = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -251,16 +344,27 @@ private fun DeleteTagConfirmationDialog(
                     }
                     val modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag(option.testTag)
                     if (index == 0) {
-                        Button(onClick = onClick, modifier = modifier) { Text(option.text) }
+                        Button(onClick = onClick, shape = CircleShape, modifier = modifier) {
+                            Text(option.text)
+                        }
                     } else {
-                        OutlinedButton(onClick = onClick, modifier = modifier) {
+                        OutlinedButton(
+                            onClick = onClick,
+                            shape = CircleShape,
+                            modifier = modifier
+                        ) {
                             Text(option.text)
                         }
                     }
                 }
-                TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.End)) {
+                TextButton(
+                    onClick = onCancel,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text("Cancel")
                 }
             }

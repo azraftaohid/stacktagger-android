@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performTextReplacement
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.theme.TagPresetColors
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +45,39 @@ class ConfigBottomSheetTest {
             .assertTextEquals("bag-A → bag-B → bag-C → bag-D")
         composeRule.onNodeWithTag("save_increment_config_button").performScrollTo().performClick()
         assertEquals(1, saved?.second)
+    }
+
+    @Test
+    fun `color target toggle routes swatch picks to fill, text and border`() {
+        var applied: TagStyle? = null
+        composeRule.setContent {
+            ConfigBottomSheet(
+                stack = stack(),
+                initialTab = 1,
+                onDismiss = {},
+                onSaveIncrementConfig = { _, _ -> },
+                onApplyTagStyle = { applied = it }
+            )
+        }
+
+        composeRule.onNodeWithTag("color_target_fill").performScrollTo().performClick()
+        pick("bg_color", 2)
+        composeRule.onNodeWithTag("color_target_text").performScrollTo().performClick()
+        pick("text_color", 5)
+        composeRule.onNodeWithTag("color_target_border").performScrollTo().performClick()
+        pick("border_color", 6)
+        composeRule.onNodeWithTag("save_apply_style_button").performScrollTo().performClick()
+
+        val style = requireNotNull(applied)
+        assertEquals(TagPresetColors[2], style.backgroundColorArgb)
+        assertEquals(TagPresetColors[5], style.textColorArgb)
+        assertEquals(TagPresetColors[6], style.borderColorArgb)
+    }
+
+    /** Scrolls the swatch row into view, then the swatch within it, and clicks it. */
+    private fun pick(tagPrefix: String, index: Int) {
+        composeRule.onNodeWithTag("${tagPrefix}_swatches").performScrollTo()
+        composeRule.onNodeWithTag("${tagPrefix}_swatch_$index").performScrollTo().performClick()
     }
 
     private fun stack() = ImageStack(

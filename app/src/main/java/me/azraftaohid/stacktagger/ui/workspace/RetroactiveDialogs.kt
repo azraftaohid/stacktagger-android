@@ -1,15 +1,19 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -28,15 +32,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.SequenceFormatVariation
 import me.azraftaohid.stacktagger.ui.countOf
+import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 @Composable
 fun RetroactiveStyleConfirmationDialog(
@@ -48,6 +54,8 @@ fun RetroactiveStyleConfirmationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = stringResource(R.string.apply_style_changes_title),
@@ -58,7 +66,8 @@ fun RetroactiveStyleConfirmationDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = stringResource(R.string.apply_style_changes_message),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 CheckboxRow(
                     checked = neverShowAgain,
@@ -75,16 +84,20 @@ fun RetroactiveStyleConfirmationDialog(
             ) {
                 Button(
                     onClick = { onConfirmFutureOnly(neverShowAgain) },
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag("btn_future_tags_only")
                 ) {
                     Text(stringResource(R.string.future_tags_only))
                 }
                 OutlinedButton(
                     onClick = { onConfirmApplyToAll(neverShowAgain) },
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag("btn_apply_to_all_tags")
                 ) {
                     Text(stringResource(R.string.apply_to_all_tags))
@@ -129,6 +142,8 @@ fun RetroactiveSequenceConfirmationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         title = {
             Text(
                 text = "Apply Sequence Format",
@@ -146,13 +161,15 @@ fun RetroactiveSequenceConfirmationDialog(
                     } else {
                         "Apply new format ($newSample) to future tags only, or update all existing tags in this stack?"
                     },
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (hasMultipleVariations) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -169,9 +186,8 @@ fun RetroactiveSequenceConfirmationDialog(
                                             selectedVariations - variation
                                         }
                                     },
-                                    text = "${variation.samplePreview()} " +
-                                        "(${countOf(count, "tag")})",
-                                    textStyle = MaterialTheme.typography.labelLarge,
+                                    text = countOf(count, "tag"),
+                                    badge = variation.samplePreview(),
                                     modifier = Modifier.testTag("checkbox_seq_variation_$idx")
                                 )
                             }
@@ -194,8 +210,10 @@ fun RetroactiveSequenceConfirmationDialog(
             ) {
                 Button(
                     onClick = { onConfirmFutureOnly(neverShowAgain) },
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag("btn_seq_future_tags_only")
                 ) {
                     Text(stringResource(R.string.future_tags_only))
@@ -203,8 +221,10 @@ fun RetroactiveSequenceConfirmationDialog(
                 OutlinedButton(
                     onClick = { onConfirmApplyToSelected(selectedVariations, neverShowAgain) },
                     enabled = selectedVariations.isNotEmpty(),
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag("btn_seq_apply_to_existing")
                 ) {
                     val btnLabel = if (hasMultipleVariations) {
@@ -226,7 +246,7 @@ private fun CheckboxRow(
     onCheckedChange: (Boolean) -> Unit,
     text: String,
     modifier: Modifier = Modifier,
-    textStyle: TextStyle = MaterialTheme.typography.bodyMedium
+    badge: String? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +258,28 @@ private fun CheckboxRow(
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = text, style = textStyle)
+        if (badge != null) {
+            Text(
+                text = badge,
+                style = MonoTypography.medium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (badge != null) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+        )
     }
 }
 
