@@ -48,7 +48,8 @@ class StacksHomeScreenTest {
             onOpenStack = { opened += it }
         )
 
-        composeRule.onNodeWithText("2 stacks · Offline").assertIsDisplayed()
+        composeRule.onNodeWithText("2 stacks").assertIsDisplayed()
+        composeRule.onNodeWithText("2 stacks · Offline").assertDoesNotExist()
         composeRule.onNodeWithTag("fab_new_stack").assertIsDisplayed()
         composeRule.onNodeWithTag("stack_card_s2").assertIsDisplayed()
         composeRule.onNodeWithText("+2").assertIsDisplayed()
@@ -60,6 +61,23 @@ class StacksHomeScreenTest {
 
         composeRule.onNodeWithTag("stack_card_s2").performClick()
         assertEquals(listOf("s2"), opened)
+    }
+
+    @Test
+    fun `card header holds the menu above the collage and the pills share the bottom strip`() {
+        setHome(stacks = listOf(summary("s1", "Shelf A")))
+
+        val menu = composeRule.onNodeWithTag("stack_menu_s1").getUnclippedBoundsInRoot()
+        val photos = composeRule.onNodeWithText("1 photo", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val tags = composeRule.onNodeWithText("3 tags", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        // The 136dp cover band sits between the header menu and the stat strip.
+        val gap = tags.top - menu.bottom
+        assertTrue("menu-to-tags gap $gap is under 100dp", gap >= 100.dp)
+        assertEquals(photos.top.value, tags.top.value, 0.5f)
+        assertTrue("photos pill must sit left of tags pill", photos.right <= tags.left)
     }
 
     @Test

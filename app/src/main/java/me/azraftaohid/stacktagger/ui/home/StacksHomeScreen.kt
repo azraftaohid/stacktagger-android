@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,9 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -38,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -140,11 +140,6 @@ fun StacksHomeRoute(
     importProgress?.let { PhotoImportProgressDialog(progress = it) }
 }
 
-// Title line (24sp) starts 10dp below the collage; the 48dp menu target is centred on it and
-// nudged 8dp into the card padding so its dots sit above the tag pill.
-private val MenuOffsetX = 8.dp
-private val MenuOffsetY = (-2).dp
-private val MenuTitleClearance = 32.dp
 private const val COLLAGE_HERO_FRACTION = 0.6f
 private const val COLLAGE_SIDE_FRACTION = 0.4f
 private const val COLLAGE_TILE_LIMIT = 3
@@ -172,7 +167,7 @@ fun StacksHomeScreen(
                         Column {
                             Text(text = "Stacks", style = MaterialTheme.typography.headlineMedium)
                             Text(
-                                text = "${countOf(stacks.size, "stack")} · Offline",
+                                text = countOf(stacks.size, "stack"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -344,54 +339,58 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
             .fillMaxWidth()
             .testTag("stack_card_${stack.id}")
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            CoverCollage(paths = stack.coverImagePaths, imageCount = stack.imageCount)
-            // The menu button floats over the title line so its 48dp touch target does not push
-            // the date row down; the footer stays as tight as a two-line caption.
-            Box(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 10.dp)
+            ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Text(
                         text = stack.name,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = MenuTitleClearance)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = formattedDate,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CountPill(
-                            text = countOf(stack.imageCount, "photo"),
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        CountPill(
-                            text = countOf(stack.tagCount, "tag"),
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
+                    Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
-                StackCardMenu(
-                    stack = stack,
-                    onDelete = onDelete,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = MenuOffsetX, y = MenuOffsetY)
+                StackCardMenu(stack = stack, onDelete = onDelete)
+            }
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            CoverCollage(paths = stack.coverImagePaths, imageCount = stack.imageCount)
+            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                CountPill(
+                    text = countOf(stack.imageCount, "photo"),
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                CountPill(
+                    text = countOf(stack.tagCount, "tag"),
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    content = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -399,7 +398,11 @@ private fun StackSummaryCard(stack: StackSummary, onClick: () -> Unit, onDelete:
 }
 
 @Composable
-private fun StackCardMenu(stack: StackSummary, onDelete: () -> Unit, modifier: Modifier) {
+private fun StackCardMenu(
+    stack: StackSummary,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Box(modifier = modifier) {
         IconButton(
@@ -446,15 +449,17 @@ private fun CountPill(text: String, container: Color, content: Color) {
     )
 }
 
-/** 1 photo full-bleed, 2 split evenly, 3+ as a 60% hero beside two stacked tiles. */
+/**
+ * Edge-to-edge band: 1 photo full-bleed, 2 split evenly, 3+ as a 60% hero beside two stacked
+ * tiles.
+ */
 @Composable
 private fun CoverCollage(paths: List<String>, imageCount: Int) {
     val gutter = 3.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(136.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
         when {
@@ -489,7 +494,7 @@ private fun CoverCollage(paths: List<String>, imageCount: Int) {
                                 color = Color.White,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(6.dp)
+                                    .padding(8.dp)
                                     .clip(CircleShape)
                                     .background(FrostedOverlay)
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
