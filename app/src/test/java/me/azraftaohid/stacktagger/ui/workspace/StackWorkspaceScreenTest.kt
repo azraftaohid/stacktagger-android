@@ -1,0 +1,132 @@
+package me.azraftaohid.stacktagger.ui.workspace
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.domain.model.IncrementConfig
+import me.azraftaohid.stacktagger.domain.model.StackImage
+import me.azraftaohid.stacktagger.domain.model.TagStyle
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp")
+class StackWorkspaceScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun `without demo content the add tile opens the gallery directly`() {
+        var galleryLaunches = 0
+        setScreen(photoCount = 1, demoAvailable = false, onAddGalleryImages = { galleryLaunches++ })
+
+        composeRule.onNodeWithTag("btn_filmstrip_add_images").performClick()
+
+        assertEquals(1, galleryLaunches)
+        composeRule.onNodeWithTag("menu_add_gallery_images").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with demo content the add tile offers both sources`() {
+        var galleryLaunches = 0
+        setScreen(photoCount = 1, demoAvailable = true, onAddGalleryImages = { galleryLaunches++ })
+
+        composeRule.onNodeWithTag("btn_filmstrip_add_images").performClick()
+
+        assertEquals(0, galleryLaunches)
+        composeRule.onNodeWithTag("menu_add_demo_angle").assertExists()
+        composeRule.onNodeWithTag("menu_add_gallery_images").performClick()
+        assertEquals(1, galleryLaunches)
+    }
+
+    @Test
+    fun `active photo menu cannot remove the only photo`() {
+        setScreen(photoCount = 1)
+
+        composeRule.onNodeWithTag("btn_active_image_menu").performClick()
+
+        composeRule.onNodeWithTag("menu_remove_image").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `active photo menu removes the active photo of a two-photo stack`() {
+        var removed: String? = null
+        setScreen(photoCount = 2, onRemoveImage = { removed = it })
+
+        composeRule.onNodeWithTag("btn_active_image_menu").performClick()
+        composeRule.onNodeWithTag("menu_remove_image").assertIsEnabled().performClick()
+
+        assertEquals("img-1", removed)
+    }
+
+    @Test
+    fun `dock badge shows the next tag and opens the counter sheet`() {
+        setScreen(photoCount = 1)
+
+        composeRule.onNodeWithTag("next_tag_preview_chip")
+            .assertTextEquals("bag-04")
+            .performClick()
+
+        composeRule.onNodeWithTag("input_quick_counter_value").assertTextContains("4")
+    }
+
+    private fun setScreen(
+        photoCount: Int,
+        demoAvailable: Boolean = false,
+        onAddGalleryImages: () -> Unit = {},
+        onRemoveImage: (String) -> Unit = {}
+    ) {
+        val images = (1..photoCount).map { n ->
+            StackImage(
+                id = "img-$n",
+                stackId = "s1",
+                localPath = "/nonexistent/img-$n.jpg",
+                displayOrder = n - 1,
+                intrinsicWidth = 1000,
+                intrinsicHeight = 750
+            )
+        }
+        val stack = ImageStack(
+            id = "s1",
+            name = "North Rack",
+            createdAt = 0L,
+            images = images,
+            tags = emptyList(),
+            incrementConfig = IncrementConfig(),
+            currentDefaultStyle = TagStyle(),
+            currentCounterValue = 4
+        )
+        composeRule.setContent {
+            StackWorkspaceScreen(
+                stack = stack,
+                activeImage = images.first(),
+                activeImageTags = emptyList(),
+                tagCountsByImageId = emptyMap(),
+                demoAvailable = demoAvailable,
+                onBack = {},
+                onSelectImage = {},
+                onAddGalleryImages = onAddGalleryImages,
+                onAddDemoAngle = {},
+                onRemoveImage = onRemoveImage,
+                onPlaceTagAtNormalized = { _, _ -> },
+                onUndoLastTag = {},
+                onTagClicked = {},
+                onTagMoved = { _, _, _ -> },
+                onOpenConfigSheet = {},
+                onOpenStackSettings = {},
+                onOpenExportSheet = {},
+                onAdjustCounterStep = {},
+                onSetCounterDirect = {}
+            )
+        }
+    }
+}

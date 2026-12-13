@@ -11,10 +11,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -57,13 +57,13 @@ class WorkspaceSmokeTest {
         waitForTagGone("tag_item_bag-01")
         tapCanvasCenter()
         waitForTag("tag_item_bag-02")
-        composeRule.onNodeWithText("Next: bag-03").assertIsDisplayed()
+        composeRule.onNodeWithTag("next_tag_preview_chip").assertTextEquals("bag-03")
 
         // Back on photo 1, undo removes bag-02 and shows photo 2, where it was.
         clickTag("filmstrip_image_1")
         waitForTag("tag_item_bag-01")
         composeRule.onNodeWithTag("undo_button").performClick()
-        waitForText("Next: bag-02")
+        waitForNextTag("bag-02")
         waitForTagGone("tag_item_bag-01")
         clickTag("filmstrip_image_1")
         waitForTag("tag_item_bag-01")
@@ -126,10 +126,13 @@ class WorkspaceSmokeTest {
         composeRule.onAllNodesWithTagCount(tag) == 0
     }
 
-    private fun waitForText(text: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {
+    /** Waits until the dock's next-tag badge shows [label]. */
+    private fun waitForNextTag(label: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {
         composeRule.onAllNodes(
-            SemanticsMatcher("text $text") { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == text } == true
+            SemanticsMatcher("next tag $label") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag) == "next_tag_preview_chip" &&
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } ==
+                    true
             }
         ).fetchSemanticsNodes().isNotEmpty()
     }

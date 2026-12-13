@@ -19,15 +19,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -50,6 +48,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -59,6 +58,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -72,7 +74,13 @@ import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
+import me.azraftaohid.stacktagger.ui.theme.CanvasDeep
+import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
+/**
+ * The zoomable photo with its tags. [photoOverlayLabel] (e.g. `1 / 3 · North Rack`) floats
+ * top-left while not zoomed in; while the photo has no tags, a whisper offers [nextTagLabel].
+ */
 @Composable
 fun ZoomableTaggingCanvas(
     activeImage: StackImage,
@@ -80,7 +88,9 @@ fun ZoomableTaggingCanvas(
     onPlaceTagAtNormalized: (Float, Float) -> Unit,
     onTagClicked: (TagItem) -> Unit,
     onTagMoved: (String, Float, Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    photoOverlayLabel: String? = null,
+    nextTagLabel: String? = null
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // Zoom and pan are read only in graphicsLayer/offset lambdas and gesture handlers, so a
@@ -119,7 +129,7 @@ fun ZoomableTaggingCanvas(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0E1116))
+            .background(CanvasDeep)
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
             .testTag("tagging_canvas_box")
@@ -174,7 +184,22 @@ fun ZoomableTaggingCanvas(
             }
         }
 
-        // 3. Top-right Reset Zoom indicator when zoomed in
+        // 3. Top-left photo indicator; hidden while zoomed in so it never covers detail.
+        AnimatedVisibility(
+            visible = !photoOverlayLabel.isNullOrBlank() && !isZoomedIn,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(12.dp)
+        ) {
+            HudPill(
+                text = { photoOverlayLabel.orEmpty() },
+                modifier = Modifier.testTag("canvas_photo_indicator")
+            )
+        }
+
+        // 4. Top-right zoom level; tapping it fits the photo again.
         AnimatedVisibility(
             visible = isZoomedIn,
             enter = fadeIn(),
@@ -183,64 +208,37 @@ fun ZoomableTaggingCanvas(
                 .align(Alignment.TopEnd)
                 .padding(12.dp)
         ) {
-            ResetZoomChip(
-                zoomScale = { zoomScale },
-                onReset = {
+            HudPill(
+                text = { "${String.format(Locale.ROOT, "%.1f", zoomScale)}× · Fit" },
+                textStyle = MonoTypography.small,
+                icon = Icons.Outlined.CenterFocusStrong,
+                iconDescription = "Reset Zoom",
+                onClick = {
                     zoomScale = 1f
                     panOffset = Offset.Zero
-                }
+                },
+                modifier = Modifier.testTag("reset_zoom_button")
             )
         }
 
-        // 4. On-demand gesture help toggle button & tooltip
-        var showGestureHint by remember { mutableStateOf(false) }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(5.dp)
-        ) {
-            // The 38 dp circle sits centred in a 48 dp touch target (hence 5 dp, not 10 dp, above).
-            Box(
-                contentAlignment = Alignment.Center,
+        // 5. Bottom-centre whisper: drag feedback, or how to start on an untagged photo.
+        val draggingLabel = draggingTagId?.let { id -> tags.firstOrNull { it.id == id }?.label }
+        if (draggingLabel != null) {
+            HudPill(
+                text = { "Dragging $draggingLabel · Release to drop" },
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .background(color = Color(0xAA111418))
-                    .clickable(role = Role.Button) { showGestureHint = !showGestureHint }
-                    .padding(7.dp)
-                    .testTag("btn_canvas_info_hint")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                    contentDescription = "Canvas Gestures Help",
-                    tint = Color(0xFFB0B8C4)
-                )
-            }
-
-            AnimatedVisibility(
-                visible = showGestureHint,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = Color(0xDD111418),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .clickable { showGestureHint = false }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Tap: place tag • Tap tag: edit • Hold & drag: move • Pinch: zoom",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFE2E8F0)
-                    )
-                }
-            }
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .testTag("canvas_drag_whisper")
+            )
+        } else if (tags.isEmpty() && !nextTagLabel.isNullOrBlank()) {
+            HudPill(
+                text = { "Tap anywhere to place $nextTagLabel" },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 14.dp)
+                    .testTag("canvas_empty_whisper")
+            )
         }
     }
 }
@@ -527,31 +525,51 @@ private fun clampPanOffset(offset: Offset, scale: Float, viewportSize: IntSize):
     )
 }
 
-/** Shows the zoom level; reading [zoomScale] here recomposes only this chip during a pinch. */
+/**
+ * A frosted dark pill floating over the photo. [text] is read here, so a changing value (the
+ * zoom level during a pinch) recomposes only this pill. With [onClick] it is a button.
+ */
 @Composable
-private fun ResetZoomChip(zoomScale: () -> Float, onReset: () -> Unit) {
+private fun HudPill(
+    text: () -> String,
+    modifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.labelMedium,
+    icon: ImageVector? = null,
+    iconDescription: String? = null,
+    onClick: (() -> Unit)? = null
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .background(
-                color = Color(0xDD181C22),
-                shape = CircleShape
+        modifier = modifier
+            // One announcement per pill.
+            .semantics(mergeDescendants = true) {}
+            .clip(CircleShape)
+            .background(HudFill)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                }
             )
-            .border(1.dp, MaterialTheme.colorScheme.secondary, CircleShape)
-            .clickable(onClick = onReset)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .testTag("reset_zoom_button")
+            .padding(horizontal = 12.dp, vertical = if (onClick != null) 8.dp else 6.dp)
     ) {
-        Icon(
-            imageVector = Icons.Outlined.CenterFocusStrong,
-            contentDescription = "Reset Zoom",
-            tint = MaterialTheme.colorScheme.secondary
-        )
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = iconDescription,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
         Text(
-            text = "${String.format(Locale.ROOT, "%.1f", zoomScale())}x • Reset",
-            style = MaterialTheme.typography.labelMedium,
-            color = Color.White
+            text = text(),
+            style = textStyle,
+            color = Color(0xFFE6E9ED),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -559,6 +577,9 @@ private fun ResetZoomChip(zoomScale: () -> Float, onReset: () -> Unit) {
 /** Badge growth with zoom, clamped to 1.0x..1.22x. */
 private fun badgeZoomMultiplier(zoomScale: Float): Float =
     (1f + (zoomScale - 1f) * 0.12f).coerceIn(1f, 1.22f)
+
+/** Frosted fill of the floating canvas pills. */
+private val HudFill = Color(0xB8111315)
 
 /** Saves a pan [Offset] across configuration changes and process death. */
 private val OffsetSaver = listSaver<Offset, Float>(
