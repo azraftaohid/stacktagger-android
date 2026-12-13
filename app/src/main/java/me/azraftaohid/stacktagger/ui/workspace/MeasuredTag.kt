@@ -12,7 +12,7 @@ import kotlin.math.max
 import me.azraftaohid.stacktagger.domain.logic.TagRenderMetrics
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
-import me.azraftaohid.stacktagger.ui.theme.JetBrainsMonoFontFamily
+import me.azraftaohid.stacktagger.ui.theme.AppMonoFontFamily
 
 /** A tag label measured once: its text layout and the badge size drawn around it. */
 @Immutable
@@ -35,7 +35,7 @@ fun rememberMeasuredTag(label: String, style: TagStyle, metrics: TagRenderMetric
         val textLayout = textMeasurer.measure(
             text = label.ifEmpty { "?" },
             style = TextStyle(
-                fontFamily = JetBrainsMonoFontFamily,
+                fontFamily = AppMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = fontSizeSp
             )

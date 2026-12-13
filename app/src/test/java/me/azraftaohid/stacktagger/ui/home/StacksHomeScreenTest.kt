@@ -2,6 +2,9 @@ package me.azraftaohid.stacktagger.ui.home
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +52,8 @@ class StacksHomeScreenTest {
         )
 
         composeRule.onNodeWithText("2 stacks").assertIsDisplayed()
+        composeRule.onNodeWithText("6 photos").assertIsDisplayed()
+        composeRule.onNodeWithText("6 tags").assertIsDisplayed()
         composeRule.onNodeWithText("2 stacks · Offline").assertDoesNotExist()
         composeRule.onNodeWithTag("fab_new_stack").assertIsDisplayed()
         composeRule.onNodeWithTag("stack_card_s2").assertIsDisplayed()
@@ -64,20 +69,25 @@ class StacksHomeScreenTest {
     }
 
     @Test
-    fun `card header holds the menu above the collage and the pills share the bottom strip`() {
+    fun `card keeps frosted menu in cover corner well separated from footer tag badge`() {
         setHome(stacks = listOf(summary("s1", "Shelf A")))
 
+        val inCard = hasAnyAncestor(hasTestTag("stack_card_s1"))
+        val card = composeRule.onNodeWithTag("stack_card_s1").getUnclippedBoundsInRoot()
         val menu = composeRule.onNodeWithTag("stack_menu_s1").getUnclippedBoundsInRoot()
-        val photos = composeRule.onNodeWithText("1 photo", useUnmergedTree = true)
+        val photos = composeRule.onNode(hasText("1 photo") and inCard, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        val tags = composeRule.onNodeWithText("3 tags", useUnmergedTree = true)
+        val tags = composeRule.onNode(hasText("3 tags") and inCard, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
-        // The 136dp cover band sits between the header menu and the stat strip.
-        val gap = tags.top - menu.bottom
-        assertTrue("menu-to-tags gap $gap is under 100dp", gap >= 100.dp)
-        assertEquals(photos.top.value, tags.top.value, 0.5f)
-        assertTrue("photos pill must sit left of tags pill", photos.right <= tags.left)
+        // The 184dp full-bleed cover sits between the top-right menu and the footer tag badge.
+        val menuToTagsGap = tags.top - menu.bottom
+        assertTrue("menu-to-tags gap $menuToTagsGap is under 120dp", menuToTagsGap >= 120.dp)
+        // Photo chip sits over the bottom of the collage, above the footer's tag badge.
+        assertTrue("photo chip must sit above footer tag badge", photos.bottom < tags.top)
+        // Footer gives substantial breathing room rather than a thin strip.
+        val footerHeight = card.bottom - photos.bottom
+        assertTrue("footer area $footerHeight is too thin", footerHeight >= 64.dp)
     }
 
     @Test

@@ -21,9 +21,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import java.util.Locale
-import me.azraftaohid.stacktagger.ui.theme.JetBrainsMonoFontFamily
+import me.azraftaohid.stacktagger.ui.theme.AppMonoFontFamily
+import me.azraftaohid.stacktagger.ui.theme.AppSansFontFamily
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
-import me.azraftaohid.stacktagger.ui.theme.PlusJakartaSansFontFamily
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import me.azraftaohid.stacktagger.ui.theme.Typography
 import org.junit.Assert.assertEquals
@@ -88,13 +88,13 @@ class StudioControlsTest {
     }
 
     @Test
-    fun `mono styles use JetBrains Mono and labels use Plus Jakarta Sans`() {
-        assertEquals(JetBrainsMonoFontFamily, MonoTypography.large.fontFamily)
-        assertEquals(JetBrainsMonoFontFamily, MonoTypography.medium.fontFamily)
-        assertEquals(JetBrainsMonoFontFamily, MonoTypography.small.fontFamily)
-        assertEquals(PlusJakartaSansFontFamily, Typography.labelLarge.fontFamily)
-        assertEquals(PlusJakartaSansFontFamily, Typography.labelMedium.fontFamily)
-        assertEquals(PlusJakartaSansFontFamily, Typography.labelSmall.fontFamily)
+    fun `mono styles use standard monospace and labels use standard sans-serif`() {
+        assertEquals(AppMonoFontFamily, MonoTypography.large.fontFamily)
+        assertEquals(AppMonoFontFamily, MonoTypography.medium.fontFamily)
+        assertEquals(AppMonoFontFamily, MonoTypography.small.fontFamily)
+        assertEquals(AppSansFontFamily, Typography.labelLarge.fontFamily)
+        assertEquals(AppSansFontFamily, Typography.labelMedium.fontFamily)
+        assertEquals(AppSansFontFamily, Typography.labelSmall.fontFamily)
     }
 
     @Test

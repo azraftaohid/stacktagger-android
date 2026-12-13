@@ -64,7 +64,7 @@ class AndroidStackExporterTest {
             context = context,
             settingsRepository = settings,
             fileStore = fileStore,
-            renderer = TagBitmapRenderer(context, fileStore),
+            renderer = TagBitmapRenderer(fileStore),
             ioDispatcher = Dispatchers.Unconfined
         )
     }

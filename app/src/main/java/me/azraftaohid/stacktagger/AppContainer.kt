@@ -36,7 +36,7 @@ class AppContainer(context: Context) {
         context = appContext,
         settingsRepository = settingsRepository,
         fileStore = fileStore,
-        renderer = TagBitmapRenderer(appContext, fileStore)
+        renderer = TagBitmapRenderer(fileStore)
     )
 
     /** True only in debug builds, where sample stacks and photos can be generated. */

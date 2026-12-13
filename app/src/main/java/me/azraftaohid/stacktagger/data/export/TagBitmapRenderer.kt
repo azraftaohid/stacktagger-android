@@ -1,7 +1,5 @@
 package me.azraftaohid.stacktagger.data.export
 
-import android.content.Context
-import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -9,11 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.util.Log
-import androidx.core.content.res.ResourcesCompat
 import kotlin.math.max
 import kotlin.math.roundToInt
-import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.data.files.ImageFileStore
 import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
 import me.azraftaohid.stacktagger.domain.logic.TagRenderMetrics
@@ -26,17 +21,9 @@ import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
  * [TagMetricsCalculator] as the on-screen canvas. The result is a plain bitmap: it carries no
  * EXIF. Blocking: call on an I/O thread.
  */
-class TagBitmapRenderer(context: Context, private val fileStore: ImageFileStore) {
-    private val appContext = context.applicationContext
-
+class TagBitmapRenderer(private val fileStore: ImageFileStore) {
     private val boldTypeface: Typeface by lazy {
-        val base = try {
-            ResourcesCompat.getFont(appContext, R.font.jetbrains_mono)
-        } catch (e: Resources.NotFoundException) {
-            Log.w(TAG, "Label font missing; using monospace", e)
-            null
-        }
-        Typeface.create(base ?: Typeface.MONOSPACE, Typeface.BOLD)
+        Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
 
     /** Returns the annotated bitmap, or null if the stored photo cannot be decoded. */
@@ -176,7 +163,6 @@ class TagBitmapRenderer(context: Context, private val fileStore: ImageFileStore)
     }
 
     companion object {
-        private const val TAG = "TagBitmapRenderer"
         const val MAX_EXPORT_DIMENSION = 4096
         private const val SHADOW_RADIUS_FACTOR = 0.22f
         private const val SHADOW_OFFSET_FACTOR = 0.08f
