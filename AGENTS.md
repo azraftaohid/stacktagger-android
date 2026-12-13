@@ -39,6 +39,13 @@ Rules:
 - Every behavior change ships with a test in the runner `TARGET_BLUEPRINT.md` §4.7 assigns (JVM for `domain`, JVM + fakes for ViewModels, Robolectric for `data`).
 - Never weaken a gate to get green: no new `@Suppress`, lint `disable`, detekt baseline entry, or `@Ignore` without approval.
 
+Device testing (ADB emulators):
+- Available emulators (use ONLY devices from this list; do not use any other emulator):
+  - `127.0.0.1:5556` — Android 11 (Redroid)
+  - `127.0.0.1:5557` — Android 10 (Redroid)
+  - `nexus-1:5515` — Android 15 (Redroid)
+  - `atlas-1:5555` — Android 17 (official Android Emulator; on-demand — prompt the user to start it if testing requires this device)
+
 ## 3. Target architecture & boundaries
 Root package: `me.azraftaohid.stacktagger` (`<pkg>`), sources under `app/src/main/java/`.
 
