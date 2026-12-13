@@ -80,7 +80,9 @@ data class WorkspaceUiState(
     val removeImagePrompt: RemoveImagePrompt? = null,
     val importProgress: ImportProgressState? = null,
     val isBusyExporting: Boolean = false,
-    val demoAvailable: Boolean = false
+    val demoAvailable: Boolean = false,
+    /** Whether exports keep the photo's EXIF; mirrors the app setting live. */
+    val keepPhotoMetadata: Boolean = false
 )
 
 /** One stack emission with the values derived from it once. */
@@ -99,7 +101,8 @@ internal fun buildUiState(
     snapshot: StackSnapshot?,
     selectedImageId: String?,
     state: TransientState,
-    demoAvailable: Boolean
+    demoAvailable: Boolean,
+    keepPhotoMetadata: Boolean = false
 ): WorkspaceUiState {
     val stack = snapshot?.stack
     val activeImage = stack?.images?.find { it.id == selectedImageId }
@@ -128,7 +131,8 @@ internal fun buildUiState(
         },
         importProgress = state.importProgress,
         isBusyExporting = state.isBusyExporting,
-        demoAvailable = demoAvailable
+        demoAvailable = demoAvailable,
+        keepPhotoMetadata = keepPhotoMetadata
     )
 }
 

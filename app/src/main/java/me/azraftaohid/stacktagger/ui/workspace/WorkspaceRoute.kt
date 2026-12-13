@@ -136,6 +136,7 @@ private fun WorkspaceDialogs(uiState: WorkspaceUiState, viewModel: WorkspaceView
         WorkspaceDialog.Export -> ExportBottomSheet(
             stack = stack,
             isBusy = uiState.isBusyExporting,
+            keepPhotoMetadata = uiState.keepPhotoMetadata,
             onDismiss = viewModel::dismissDialog,
             onSaveCurrentImageToGallery = { viewModel.export(ExportAction.SAVE_CURRENT) },
             onSaveEntireStackToGallery = { viewModel.export(ExportAction.SAVE_ALL) },

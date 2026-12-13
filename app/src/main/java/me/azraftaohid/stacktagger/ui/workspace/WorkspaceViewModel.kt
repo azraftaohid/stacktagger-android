@@ -9,11 +9,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.azraftaohid.stacktagger.domain.SettingsRepository
 import me.azraftaohid.stacktagger.domain.StackExporter
 import me.azraftaohid.stacktagger.domain.StackRepository
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
@@ -34,6 +36,7 @@ class WorkspaceViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val repository: StackRepository,
     private val exporter: StackExporter,
+    settingsRepository: SettingsRepository,
     val demoAvailable: Boolean
 ) : ViewModel() {
     val stackId: String = checkNotNull(savedStateHandle[KEY_STACK_ID]) {
@@ -48,9 +51,10 @@ class WorkspaceViewModel(
     val uiState: StateFlow<WorkspaceUiState> = combine(
         repository.observeStack(stackId).map { stack -> stack?.let(::StackSnapshot) },
         savedStateHandle.getStateFlow<String?>(KEY_SELECTED_IMAGE_ID, null),
-        transient
-    ) { snapshot, selectedImageId, state ->
-        buildUiState(snapshot, selectedImageId, state, demoAvailable)
+        transient,
+        settingsRepository.settings.map { it.keepPhotoMetadata }.distinctUntilChanged()
+    ) { snapshot, selectedImageId, state, keepPhotoMetadata ->
+        buildUiState(snapshot, selectedImageId, state, demoAvailable, keepPhotoMetadata)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),

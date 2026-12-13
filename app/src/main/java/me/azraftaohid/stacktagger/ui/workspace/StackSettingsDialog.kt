@@ -1,30 +1,32 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +35,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.ui.components.StudioSegmentedToggle
+import me.azraftaohid.stacktagger.ui.components.StudioSheetHeader
+import me.azraftaohid.stacktagger.ui.countOf
 
+private const val DANGER_BORDER_ALPHA = 0.4f
+
+/** Short segment labels, in [RetroactiveStylePreference.entries] order. */
+private val PREFERENCE_LABELS = listOf("Ask", "Future", "All")
+
+/**
+ * The stack's name, its retroactive defaults for style and sequence changes, and clearing all
+ * tags behind an inline two-step confirmation.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StackSettingsDialog(
     stack: ImageStack,
@@ -52,136 +66,189 @@ fun StackSettingsDialog(
     var selectedSequencePref by rememberSaveable(stack.id) {
         mutableStateOf(stack.retroactiveSequencePreference)
     }
-    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Stack Settings") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            StudioSheetHeader(title = "Stack Settings", onClose = onDismiss)
+
+            OutlinedTextField(
+                value = stackName,
+                onValueChange = { stackName = it },
+                label = { Text("Stack Name") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_stack_settings_name")
+            )
+
+            RetroactiveDefaultsCard(
+                stylePref = selectedStylePref,
+                onStylePrefChange = { selectedStylePref = it },
+                sequencePref = selectedSequencePref,
+                onSequencePrefChange = { selectedSequencePref = it }
+            )
+
+            if (stack.tags.isNotEmpty()) {
+                DangerZoneCard(
+                    stackId = stack.id,
+                    tagCount = stack.tags.size,
+                    onConfirmClear = { onClearAllTags(true) }
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedTextField(
-                    value = stackName,
-                    onValueChange = { stackName = it },
-                    label = { Text("Stack Name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_stack_settings_name")
-                )
-
-                HorizontalDivider()
-
-                Text(
-                    text = "On Style Change",
-                    style = MaterialTheme.typography.titleSmall
-                )
-
-                Column(modifier = Modifier.selectableGroup()) {
-                    RetroactiveStylePreference.entries.forEach { pref ->
-                        PreferenceRadioRow(
-                            pref = pref,
-                            selected = selectedStylePref == pref,
-                            onSelect = { selectedStylePref = pref },
-                            modifier = Modifier.testTag("radio_retro_pref_${pref.name}")
-                        )
-                    }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
                 }
-
-                HorizontalDivider()
-
-                Text(
-                    text = "On Sequence Change",
-                    style = MaterialTheme.typography.titleSmall
-                )
-
-                Column(modifier = Modifier.selectableGroup()) {
-                    RetroactiveStylePreference.entries.forEach { pref ->
-                        PreferenceRadioRow(
-                            pref = pref,
-                            selected = selectedSequencePref == pref,
-                            onSelect = { selectedSequencePref = pref },
-                            modifier = Modifier.testTag("radio_retro_seq_pref_${pref.name}")
-                        )
-                    }
-                }
-
-                if (stack.tags.isNotEmpty()) {
-                    HorizontalDivider()
-                    if (!confirmClear) {
-                        OutlinedButton(
-                            onClick = { confirmClear = true },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_prompt_clear_tags")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Clear All Tags")
-                        }
-                    } else {
-                        Button(
-                            onClick = { onClearAllTags(true) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("btn_confirm_clear_tags")
-                        ) {
-                            Text("Confirm Clear & Reset")
-                        }
-                    }
+                Button(
+                    onClick = {
+                        onSaveSettings(stackName, selectedStylePref, selectedSequencePref)
+                    },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    modifier = Modifier.testTag("btn_save_stack_settings")
+                ) {
+                    Text("Save")
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSaveSettings(stackName, selectedStylePref, selectedSequencePref)
-                },
-                modifier = Modifier.testTag("btn_save_stack_settings")
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
+            Spacer(modifier = Modifier.height(4.dp))
         }
-    )
+    }
 }
 
-/** One radio option: the whole row is a single focus stop that TalkBack reads as a radio button. */
 @Composable
-private fun PreferenceRadioRow(
-    pref: RetroactiveStylePreference,
-    selected: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier
+private fun RetroactiveDefaultsCard(
+    stylePref: RetroactiveStylePreference,
+    onStylePrefChange: (RetroactiveStylePreference) -> Unit,
+    sequencePref: RetroactiveStylePreference,
+    onSequencePrefChange: (RetroactiveStylePreference) -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            // The bare RadioButton (onClick = null) is 20 dp; the row keeps a 48 dp target.
-            .heightIn(min = 48.dp)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(modifier = Modifier.width(8.dp))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(
+                text = "RETROACTIVE DEFAULTS",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            PreferenceToggle(
+                title = "When changing style",
+                selected = stylePref,
+                onSelect = onStylePrefChange,
+                tagPrefix = "radio_retro_pref_"
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            PreferenceToggle(
+                title = "When changing sequence",
+                selected = sequencePref,
+                onSelect = onSequencePrefChange,
+                tagPrefix = "radio_retro_seq_pref_"
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreferenceToggle(
+    title: String,
+    selected: RetroactiveStylePreference,
+    onSelect: (RetroactiveStylePreference) -> Unit,
+    tagPrefix: String
+) {
+    val entries = RetroactiveStylePreference.entries
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = pref.displayName,
-            style = MaterialTheme.typography.bodyMedium
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
         )
+        StudioSegmentedToggle(
+            options = PREFERENCE_LABELS,
+            selectedIndex = entries.indexOf(selected),
+            onSelect = { index -> onSelect(entries[index]) },
+            optionTestTags = entries.map { "$tagPrefix${it.name}" },
+            // The control shares the card's fill, so an outline keeps its pill shape visible.
+            modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+        )
+    }
+}
+
+@Composable
+private fun DangerZoneCard(stackId: String, tagCount: Int, onConfirmClear: () -> Unit) {
+    var confirmClear by rememberSaveable(stackId) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.errorContainer,
+        border = BorderStroke(1.dp, colors.error.copy(alpha = DANGER_BORDER_ALPHA)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Clear All Tags",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onErrorContainer
+                )
+                Text(
+                    text = "Removes ${countOf(tagCount, "tag")} and resets counter",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            if (!confirmClear) {
+                OutlinedButton(
+                    onClick = { confirmClear = true },
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, colors.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.testTag("btn_prompt_clear_tags")
+                ) {
+                    Text("Clear")
+                }
+            } else {
+                Button(
+                    onClick = onConfirmClear,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.error,
+                        contentColor = colors.onError
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier.testTag("btn_confirm_clear_tags")
+                ) {
+                    Text("Confirm")
+                }
+            }
+        }
     }
 }

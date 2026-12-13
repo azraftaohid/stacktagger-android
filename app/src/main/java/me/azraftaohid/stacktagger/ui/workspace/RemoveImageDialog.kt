@@ -3,6 +3,8 @@ package me.azraftaohid.stacktagger.ui.workspace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,15 +35,27 @@ fun RemoveImageDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Remove “${prompt.image.title}”?") },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = {
+            Text(
+                text = "Remove “${prompt.image.title}”?",
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(text = tagText, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = tagText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (prompt.offersRenumber) {
                     Text(
                         text = "Update sequence numbers for higher-numbered tags on other " +
                             "photos or keep their current labels?",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -54,6 +68,7 @@ fun RemoveImageDialog(
                 ) {
                     Button(
                         onClick = { onRemove(true) },
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btn_remove_image_renumber")
@@ -62,6 +77,7 @@ fun RemoveImageDialog(
                     }
                     OutlinedButton(
                         onClick = { onRemove(false) },
+                        shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("btn_remove_image_keep_labels")
@@ -75,8 +91,10 @@ fun RemoveImageDialog(
             } else {
                 Button(
                     onClick = { onRemove(false) },
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
                     modifier = Modifier.testTag("btn_remove_image_confirm")
                 ) {

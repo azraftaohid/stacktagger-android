@@ -21,6 +21,7 @@ import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.testing.FakeSettingsRepository
 import me.azraftaohid.stacktagger.testing.FakeStackExporter
 import me.azraftaohid.stacktagger.testing.FakeStackRepository
 import org.junit.After
@@ -36,6 +37,7 @@ class WorkspaceViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val repository = FakeStackRepository()
     private val exporter = FakeStackExporter()
+    private val settings = FakeSettingsRepository()
 
     @Before
     fun setUp() {
@@ -62,7 +64,7 @@ class WorkspaceViewModelTest {
         handle: SavedStateHandle = handle(),
         demoAvailable: Boolean = true
     ): WorkspaceViewModel {
-        val vm = WorkspaceViewModel(handle, repository, exporter, demoAvailable)
+        val vm = WorkspaceViewModel(handle, repository, exporter, settings, demoAvailable)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         return vm
     }

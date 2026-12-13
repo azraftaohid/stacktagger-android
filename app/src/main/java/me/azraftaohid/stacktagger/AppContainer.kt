@@ -58,6 +58,7 @@ class AppContainer(context: Context) {
                 savedStateHandle = createSavedStateHandle(),
                 repository = stackRepository,
                 exporter = stackExporter,
+                settingsRepository = settingsRepository,
                 demoAvailable = demoAvailable
             )
         }
