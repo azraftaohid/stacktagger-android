@@ -1,18 +1,24 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.domain.model.TagShapeStyle
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +125,28 @@ class TagInspectorDialogTest {
         composeRule.onNodeWithTag("btn_delete_single_tag").performClick()
 
         assertEquals(listOf(true to true, true to false, false to false), deletes)
+    }
+
+    @Test
+    fun `a long circle label with duplicates keeps the delete button on screen`() {
+        var screenWidth = 0.dp
+        composeRule.setContent {
+            screenWidth = LocalConfiguration.current.screenWidthDp.dp
+            TagInspectorDialog(
+                tag = TAG.copy(
+                    label = "Overhead-bin-left-aisle-row-42-carry-on-suitcase",
+                    style = TagStyle(shapeStyle = TagShapeStyle.CIRCLE)
+                ),
+                deletePrompt = TagDeletePrompt(5, 4, offersRenumberWhenAllDeleted = true),
+                onDismiss = {},
+                onSaveEdits = { _, _ -> },
+                onDeleteTag = { _, _ -> }
+            )
+        }
+
+        val button = composeRule.onNodeWithTag("btn_delete_tag").assertIsDisplayed()
+        assertTrue(button.getBoundsInRoot().right <= screenWidth)
+        button.assertHeightIsAtLeast(48.dp)
     }
 
     @Test

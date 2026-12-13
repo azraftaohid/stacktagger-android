@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -23,13 +22,10 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,7 +39,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.domain.model.ImageStack
+import me.azraftaohid.stacktagger.ui.components.StudioModalSheet
+import me.azraftaohid.stacktagger.ui.components.StudioSectionOverline
 import me.azraftaohid.stacktagger.ui.components.StudioSegmentedToggle
+import me.azraftaohid.stacktagger.ui.components.StudioSheetHeader
 import me.azraftaohid.stacktagger.ui.countOf
 
 private const val SCOPE_CURRENT = 0
@@ -55,7 +54,6 @@ private const val DISABLED_ALPHA = 0.45f
  * Export actions for one stack, scoped to the current photo or all photos. [keepPhotoMetadata]
  * is the live app setting, so the gallery card states whether EXIF goes with the files.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportBottomSheet(
     stack: ImageStack,
@@ -68,13 +66,8 @@ fun ExportBottomSheet(
     onExportCsvSummary: () -> Unit,
     keepPhotoMetadata: Boolean = false
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = { if (!isBusy) onDismiss() },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
+    // While rendering, swipes, scrim taps and back presses cannot close the sheet.
+    StudioModalSheet(onDismissRequest = onDismiss, dismissible = !isBusy) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -83,7 +76,22 @@ fun ExportBottomSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ExportHeader(stackName = stack.name)
+            StudioSheetHeader(title = "Export") {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.widthIn(max = 200.dp)
+                ) {
+                    Text(
+                        text = stack.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
             if (isBusy) {
                 BusyCard()
             } else {
@@ -103,39 +111,9 @@ fun ExportBottomSheet(
 }
 
 @Composable
-private fun ExportHeader(stackName: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = "Export",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.widthIn(max = 200.dp)
-        ) {
-            Text(
-                text = stackName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun BusyCard() {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -177,8 +155,10 @@ private fun ExportActions(
         optionTestTags = listOf("export_scope_current", "export_scope_all")
     )
 
-    ExportSectionLabel("Annotated images")
-    val jpegCount = if (isAll) "$photoCount annotated JPEGs" else "1 annotated JPEG"
+    StudioSectionOverline(text = "Annotated images", modifier = Modifier.padding(top = 4.dp))
+    // "All" on a one-photo stack is still one file.
+    val exportedCount = if (isAll) photoCount else 1
+    val jpegCount = countOf(exportedCount, "annotated JPEG")
     val metadata = if (keepPhotoMetadata) "Includes EXIF" else "Metadata stripped"
     ExportActionCard(
         icon = Icons.Outlined.Download,
@@ -192,7 +172,7 @@ private fun ExportActions(
     )
     ExportActionCard(
         icon = Icons.Outlined.IosShare,
-        title = if (isAll) "Share Photos" else "Share Photo",
+        title = if (exportedCount > 1) "Share Photos" else "Share Photo",
         subtitle = "Send via Messages, Mail, or Files",
         onClick = if (isAll) onShareEntireStack else onShareCurrentImage,
         modifier = Modifier.testTag(
@@ -200,7 +180,7 @@ private fun ExportActions(
         )
     )
 
-    ExportSectionLabel("Report")
+    StudioSectionOverline(text = "Report", modifier = Modifier.padding(top = 4.dp))
     ExportActionCard(
         icon = Icons.Outlined.Description,
         title = "Export CSV Summary",
@@ -210,16 +190,6 @@ private fun ExportActions(
         // A report with no tags would be a header-only file.
         enabled = stack.tags.isNotEmpty(),
         modifier = Modifier.testTag("btn_export_csv_report")
-    )
-}
-
-@Composable
-private fun ExportSectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp)
     )
 }
 
@@ -241,7 +211,7 @@ private fun ExportActionCard(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (emphasized) colors.primaryContainer else colors.surfaceContainerHigh,
         border = BorderStroke(
             1.dp,

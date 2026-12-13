@@ -93,6 +93,17 @@ class ExportAndSettingsSheetTest {
     }
 
     @Test
+    fun `all photos of a single-photo stack is still one photo`() {
+        showExport(stack(photos = 1, tags = 1))
+
+        click("export_scope_all")
+
+        composeRule.onNodeWithTag("btn_export_gallery_all")
+            .assert(hasText("1 annotated JPEG · Metadata stripped"))
+        composeRule.onNodeWithTag("btn_share_entire_stack").assert(hasText("Share Photo"))
+    }
+
+    @Test
     fun `gallery subtitle says metadata is stripped when the setting is off`() {
         showExport(stack(photos = 3, tags = 2), keepPhotoMetadata = false)
 

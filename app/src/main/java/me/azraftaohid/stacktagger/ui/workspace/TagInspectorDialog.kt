@@ -3,9 +3,8 @@ package me.azraftaohid.stacktagger.ui.workspace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,45 +16,39 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
 import me.azraftaohid.stacktagger.domain.model.TagItem
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.ui.components.StudioModalSheet
 import me.azraftaohid.stacktagger.ui.countOf
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
-
-/** Image size the header badge is measured against, so it renders at a compact chip size. */
-private const val HEADER_BADGE_REFERENCE_PX = 400f
 
 /**
  * Edits one tag in a compact bottom sheet with a light scrim, so the photo and the tag being
  * edited stay visible above it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagInspectorDialog(
     tag: TagItem,
@@ -90,11 +83,8 @@ fun TagInspectorDialog(
         backgroundColorArgb = bgColorArgb
     )
 
-    ModalBottomSheet(
+    StudioModalSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         scrimColor = Color.Black.copy(alpha = 0.35f)
     ) {
         Column(
@@ -106,8 +96,8 @@ fun TagInspectorDialog(
         ) {
             InspectorHeader(
                 label = labelText.ifBlank { tag.label },
-                // The header keeps a fixed size so dragging the size slider does not shift it.
-                style = draftStyle.copy(sizeScale = 1f),
+                // The miniature ignores the size slider, so dragging it never shifts the header.
+                style = draftStyle,
                 deletePrompt = deletePrompt,
                 onDelete = {
                     if (needsConfirmation) {
@@ -171,7 +161,7 @@ fun TagInspectorDialog(
                     onClick = { onSaveEdits(labelText, draftStyle) },
                     shape = CircleShape,
                     modifier = Modifier
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_save_tag_edits")
                 ) {
                     Text("Save Changes")
@@ -181,6 +171,11 @@ fun TagInspectorDialog(
     }
 }
 
+/**
+ * The edited tag as a dock-sized miniature, its duplicate count and the delete button. The badge
+ * and chip share the space left of the 48 dp delete button and shrink or ellipsize, so a long
+ * label never pushes the button off screen.
+ */
 @Composable
 private fun InspectorHeader(
     label: String,
@@ -188,43 +183,43 @@ private fun InspectorHeader(
     deletePrompt: TagDeletePrompt,
     onDelete: () -> Unit
 ) {
-    val metrics = remember(style) {
-        TagMetricsCalculator.compute(
-            imageWidthPx = HEADER_BADGE_REFERENCE_PX,
-            imageHeightPx = HEADER_BADGE_REFERENCE_PX,
-            style = style
-        )
-    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TagBadgeVisual(
-            measured = rememberMeasuredTag(label, style, metrics),
-            style = style,
-            metrics = metrics
-        )
-        if (deletePrompt.hasDuplicates) {
-            val where = if (deletePrompt.matchingPhotoCount == 1) {
-                "on this photo"
-            } else {
-                "across ${countOf(deletePrompt.matchingPhotoCount, "photo")}"
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                shape = CircleShape
-            ) {
-                Text(
-                    text = "${deletePrompt.matchingTagCount}× $where",
-                    style = MonoTypography.small,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            NextTagMiniBadge(
+                label = label,
+                style = style,
+                modifier = Modifier.heightIn(max = HEADER_BADGE_MAX_HEIGHT)
+            )
+            if (deletePrompt.hasDuplicates) {
+                val where = if (deletePrompt.matchingPhotoCount == 1) {
+                    "on this photo"
+                } else {
+                    "across ${countOf(deletePrompt.matchingPhotoCount, "photo")}"
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Text(
+                        text = "${deletePrompt.matchingTagCount}× $where",
+                        style = MonoTypography.small,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.weight(1f))
         FilledIconButton(
             onClick = onDelete,
             shape = RoundedCornerShape(12.dp),
@@ -243,6 +238,9 @@ private fun InspectorHeader(
         }
     }
 }
+
+/** Tallest the header miniature may render, even at large font scales. */
+private val HEADER_BADGE_MAX_HEIGHT = 34.dp
 
 /** One way to delete a tag, offered as a button in the confirmation dialog. */
 private data class DeleteOption(
@@ -344,10 +342,18 @@ private fun DeleteTagConfirmationDialog(
                     }
                     val modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag(option.testTag)
                     if (index == 0) {
-                        Button(onClick = onClick, shape = CircleShape, modifier = modifier) {
+                        Button(
+                            onClick = onClick,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
+                            modifier = modifier
+                        ) {
                             Text(option.text)
                         }
                     } else {

@@ -1,7 +1,6 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -17,16 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +35,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.RetroactiveStylePreference
+import me.azraftaohid.stacktagger.ui.components.StudioModalSheet
+import me.azraftaohid.stacktagger.ui.components.StudioSectionOverline
 import me.azraftaohid.stacktagger.ui.components.StudioSegmentedToggle
 import me.azraftaohid.stacktagger.ui.components.StudioSheetHeader
 import me.azraftaohid.stacktagger.ui.countOf
@@ -51,7 +50,6 @@ private val PREFERENCE_LABELS = listOf("Ask", "Future", "All")
  * The stack's name, its retroactive defaults for style and sequence changes, and clearing all
  * tags behind an inline two-step confirmation.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StackSettingsDialog(
     stack: ImageStack,
@@ -66,14 +64,8 @@ fun StackSettingsDialog(
     var selectedSequencePref by rememberSaveable(stack.id) {
         mutableStateOf(stack.retroactiveSequencePreference)
     }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
+    StudioModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -89,7 +81,7 @@ fun StackSettingsDialog(
                 onValueChange = { stackName = it },
                 label = { Text("Stack Name") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_stack_settings_name")
@@ -124,7 +116,9 @@ fun StackSettingsDialog(
                     },
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 24.dp),
-                    modifier = Modifier.testTag("btn_save_stack_settings")
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_save_stack_settings")
                 ) {
                     Text("Save")
                 }
@@ -142,19 +136,16 @@ private fun RetroactiveDefaultsCard(
     onSequencePrefChange: (RetroactiveStylePreference) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(16.dp)
         ) {
-            Text(
-                text = "RETROACTIVE DEFAULTS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            StudioSectionOverline(text = "Retroactive defaults")
             PreferenceToggle(
                 title = "When changing style",
                 selected = stylePref,
@@ -191,8 +182,8 @@ private fun PreferenceToggle(
             selectedIndex = entries.indexOf(selected),
             onSelect = { index -> onSelect(entries[index]) },
             optionTestTags = entries.map { "$tagPrefix${it.name}" },
-            // The control shares the card's fill, so an outline keeps its pill shape visible.
-            modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            // A track one step darker than the card keeps the pill shape visible.
+            trackColor = MaterialTheme.colorScheme.surfaceContainer
         )
     }
 }
@@ -202,7 +193,7 @@ private fun DangerZoneCard(stackId: String, tagCount: Int, onConfirmClear: () ->
     var confirmClear by rememberSaveable(stackId) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = colors.errorContainer,
         border = BorderStroke(1.dp, colors.error.copy(alpha = DANGER_BORDER_ALPHA)),
         modifier = Modifier.fillMaxWidth()

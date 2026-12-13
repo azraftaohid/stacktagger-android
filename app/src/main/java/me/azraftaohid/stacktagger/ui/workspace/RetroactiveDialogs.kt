@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -87,7 +86,7 @@ fun RetroactiveStyleConfirmationDialog(
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_future_tags_only")
                 ) {
                     Text(stringResource(R.string.future_tags_only))
@@ -97,7 +96,7 @@ fun RetroactiveStyleConfirmationDialog(
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_apply_to_all_tags")
                 ) {
                     Text(stringResource(R.string.apply_to_all_tags))
@@ -168,7 +167,7 @@ fun RetroactiveSequenceConfirmationDialog(
                 if (hasMultipleVariations) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -213,7 +212,7 @@ fun RetroactiveSequenceConfirmationDialog(
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_seq_future_tags_only")
                 ) {
                     Text(stringResource(R.string.future_tags_only))
@@ -224,7 +223,7 @@ fun RetroactiveSequenceConfirmationDialog(
                     shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("btn_seq_apply_to_existing")
                 ) {
                     val btnLabel = if (hasMultipleVariations) {

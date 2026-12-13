@@ -3,6 +3,7 @@ package me.azraftaohid.stacktagger.ui.workspace
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -69,8 +70,13 @@ fun RemoveImageDialog(
                     Button(
                         onClick = { onRemove(true) },
                         shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("btn_remove_image_renumber")
                     ) {
                         Text("Re-number Subsequent")
@@ -80,6 +86,7 @@ fun RemoveImageDialog(
                         shape = CircleShape,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("btn_remove_image_keep_labels")
                     ) {
                         Text("Keep Labels")
