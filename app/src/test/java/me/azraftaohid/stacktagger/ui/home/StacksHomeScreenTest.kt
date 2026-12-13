@@ -1,6 +1,9 @@
 package me.azraftaohid.stacktagger.ui.home
 
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.test.platform.app.InstrumentationRegistry
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import org.junit.Assert.assertEquals
@@ -130,6 +134,30 @@ class StacksHomeScreenTest {
 
         composeRule.onNodeWithTag("btn_pick_gallery_images").performClick()
         assertEquals(Triple("", "", 7), picked)
+    }
+
+    @Test
+    fun `new stack sheet focuses the stack name field on open`() {
+        // Devices open sheets in touch mode; outside it the window re-seeds focus on attach.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        composeRule.setContent {
+            StackTaggerTheme {
+                CreateStackDialog(
+                    demoAvailable = false,
+                    onDismiss = {},
+                    onPickFromGallery = { _, _, _ -> },
+                    onCreateWithDemoImages = {}
+                )
+            }
+        }
+
+        val nameField = composeRule.onNodeWithTag("input_new_stack_name")
+        nameField.assertIsNotFocused()
+        // Robolectric never focuses the sheet's dialog window, so grant it as a device would.
+        val sheetRoot = nameField.fetchSemanticsNode().root as ViewRootForTest
+        composeRule.runOnUiThread { sheetRoot.view.dispatchWindowFocusChanged(true) }
+
+        nameField.assertIsFocused()
     }
 
     private fun setHome(

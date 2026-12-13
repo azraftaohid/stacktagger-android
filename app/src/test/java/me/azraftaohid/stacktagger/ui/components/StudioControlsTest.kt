@@ -1,5 +1,9 @@
 package me.azraftaohid.stacktagger.ui.components
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -11,6 +15,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -19,7 +25,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.Locale
 import me.azraftaohid.stacktagger.ui.theme.AppMonoFontFamily
 import me.azraftaohid.stacktagger.ui.theme.AppSansFontFamily
@@ -147,5 +155,45 @@ class StudioControlsTest {
 
         composeRule.onNodeWithTag("btn_pill").assertHeightIsAtLeast(52.dp).performClick()
         assertEquals(1, clicks)
+    }
+
+    @Test
+    fun `modal sheet back press clears field focus first and dismisses on the next press`() {
+        assertSheetBackPresses(dismissible = true, expectedDismissals = 1)
+    }
+
+    @Test
+    fun `non-dismissible modal sheet back press clears focus but never dismisses`() {
+        assertSheetBackPresses(dismissible = false, expectedDismissals = 0)
+    }
+
+    private fun assertSheetBackPresses(dismissible: Boolean, expectedDismissals: Int) {
+        var dismissals = 0
+        lateinit var dispatcher: OnBackPressedDispatcher
+        // Devices are in touch mode; outside it a cleared window refocuses its first field.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        composeRule.setContent {
+            StackTaggerTheme {
+                StudioModalSheet(onDismissRequest = { dismissals++ }, dismissible = dismissible) {
+                    dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+                    Text("Sheet body", modifier = Modifier.testTag("sheet_body"))
+                    TextField(
+                        value = "bag-",
+                        onValueChange = {},
+                        modifier = Modifier.testTag("sheet_field")
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("sheet_field").requestFocus().assertIsFocused()
+        composeRule.runOnUiThread { dispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sheet_field").assertIsNotFocused()
+        assertEquals(0, dismissals)
+
+        composeRule.runOnUiThread { dispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(expectedDismissals, dismissals)
     }
 }

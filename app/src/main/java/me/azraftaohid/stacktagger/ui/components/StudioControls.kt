@@ -1,5 +1,6 @@
 package me.azraftaohid.stacktagger.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,13 +43,22 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import kotlinx.coroutines.launch
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 private const val MIN_SEGMENTS = 2
@@ -233,8 +246,11 @@ fun StudioSectionOverline(
  * Shared modal bottom sheet shell: fully expanded, 28dp top corners, `surfaceContainer` fill
  * and Material's default window insets. When [dismissible] is false, swipe-down, scrim taps and
  * back presses are all ignored (e.g. while an export is rendering).
+ *
+ * Back first drops focus from a focused field (closing the keyboard) and only a later press
+ * dismisses. When the keyboard consumes the back press itself, the focus is dropped as it hides.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StudioModalSheet(
     onDismissRequest: () -> Unit,
@@ -249,17 +265,48 @@ fun StudioModalSheet(
         // Only veto hiding; vetoing Expanded would strand a partially dragged sheet.
         confirmValueChange = { target -> target != SheetValue.Hidden || currentDismissible }
     )
+    val scope = rememberCoroutineScope()
+    var contentHasFocus by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = { if (currentDismissible) onDismissRequest() },
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { contentHasFocus = it.hasFocus },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         scrimColor = scrimColor,
-        // Back press hides the sheet without consulting confirmValueChange, so gate it here.
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible),
-        content = content
-    )
+        // Material's own back callback outranks the keyboard on API 33+ and would dismiss the
+        // sheet while typing, so back is handled below through the sheet's dispatcher instead.
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false)
+    ) {
+        val focusManager = LocalFocusManager.current
+        val imeVisible = WindowInsets.isImeVisible
+        var imeWasVisible by remember { mutableStateOf(false) }
+        // API 29 can report a brief phantom keyboard while the sheet opens; only a keyboard
+        // raised for a focused field counts, so that blip never clears a fresh autofocus.
+        var imeRoseWhileFocused by remember { mutableStateOf(false) }
+        LaunchedEffect(imeVisible) {
+            if (imeVisible && !imeWasVisible) imeRoseWhileFocused = contentHasFocus
+            if (!imeVisible && imeWasVisible) {
+                if (imeRoseWhileFocused && contentHasFocus) focusManager.clearFocus()
+                imeRoseWhileFocused = false
+            }
+            imeWasVisible = imeVisible
+        }
+        val inputModeManager = LocalInputModeManager.current
+        BackHandler {
+            when {
+                // Outside touch mode a cleared focus lands on the next focusable, so dropping
+                // it there would trap D-pad and hardware-keyboard users in the sheet.
+                contentHasFocus && inputModeManager.inputMode == InputMode.Touch ->
+                    focusManager.clearFocus()
+
+                currentDismissible -> scope.launch { sheetState.hide() }.invokeOnCompletion {
+                    if (!sheetState.isVisible) onDismissRequest()
+                }
+            }
+        }
+        content()
+    }
 }
 
 /**

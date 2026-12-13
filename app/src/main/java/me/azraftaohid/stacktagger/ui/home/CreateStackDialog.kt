@@ -22,17 +22,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import me.azraftaohid.stacktagger.domain.logic.SequenceFormatter
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.ui.components.SequencePreviewStrip
@@ -49,7 +57,8 @@ private const val MAX_START_DIGITS = 9
 
 /**
  * New-stack sheet: a live preview of the first tags, name/prefix/start fields with quick prefix
- * chips, and Choose Photos (plus Load Sample Stack when demo content is available).
+ * chips, and Choose Photos (plus Load Sample Stack when demo content is available). Opening it
+ * focuses Stack Name and raises the keyboard.
  */
 @Composable
 fun CreateStackDialog(
@@ -64,8 +73,17 @@ fun CreateStackDialog(
         mutableStateOf(StacksHomeViewModel.DEFAULT_START_VALUE.toString())
     }
     val parsedStart = startValText.toIntOrNull() ?: StacksHomeViewModel.DEFAULT_START_VALUE
+    val nameFocusRequester = remember { FocusRequester() }
 
     StudioModalSheet(onDismissRequest = onDismiss) {
+        val keyboard = LocalSoftwareKeyboardController.current
+        val windowInfo = LocalWindowInfo.current
+        LaunchedEffect(windowInfo) {
+            // Focus requested before the sheet's window gains focus is dropped when it does.
+            snapshotFlow { windowInfo.isWindowFocused }.first { it }
+            nameFocusRequester.requestFocus()
+            keyboard?.show()
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
@@ -97,6 +115,7 @@ fun CreateStackDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(nameFocusRequester)
                         .semantics { contentDescription = "Stack Name" }
                         .testTag("input_new_stack_name")
                 )
