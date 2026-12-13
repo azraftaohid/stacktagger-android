@@ -73,6 +73,38 @@ class ZoomableTaggingCanvasTest {
     }
 
     @Test
+    fun `zoom chip follows the active photo after switching photos`() {
+        val other = image.copy(id = "img2", displayOrder = 1)
+        var active by mutableStateOf(image)
+        composeRule.setContent {
+            Box(Modifier.size(400.dp)) {
+                ZoomableTaggingCanvas(
+                    activeImage = active,
+                    tags = emptyList(),
+                    onPlaceTagAtNormalized = { _, _ -> },
+                    onTagClicked = {},
+                    onTagMoved = { _, _, _ -> }
+                )
+            }
+        }
+
+        active = other
+        composeRule.onNodeWithTag("tagging_canvas_box").performTouchInput {
+            pinch(
+                start0 = center - Offset(20f, 0f),
+                end0 = center - Offset(300f, 0f),
+                start1 = center + Offset(20f, 0f),
+                end1 = center + Offset(300f, 0f)
+            )
+        }
+        composeRule.onNodeWithTag("reset_zoom_button").assertIsDisplayed()
+
+        active = image
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reset_zoom_button").assertDoesNotExist()
+    }
+
+    @Test
     fun `tap at the center places a tag at the image center`() {
         var placed: Pair<Float, Float>? = null
         composeRule.setContent {

@@ -99,7 +99,7 @@ fun ZoomableTaggingCanvas(
     var panOffset by rememberSaveable(activeImage.id, stateSaver = OffsetSaver) {
         mutableStateOf(Offset.Zero)
     }
-    val isZoomedIn by remember { derivedStateOf { zoomScale > 1.03f } }
+    val isZoomedIn by remember(activeImage.id) { derivedStateOf { zoomScale > 1.03f } }
 
     // Transient 60fps drag coordinates map (tagId -> normalized Offset)
     val transientDragNormalized = remember(activeImage.id) {
