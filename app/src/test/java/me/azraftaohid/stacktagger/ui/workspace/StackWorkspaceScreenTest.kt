@@ -1,5 +1,10 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import android.app.Activity
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -7,11 +12,14 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.core.view.WindowCompat
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +31,8 @@ import org.robolectric.annotation.Config
 class StackWorkspaceScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var hostActivity: Activity? = null
 
     @Test
     fun `without demo content the add tile opens the gallery directly`() {
@@ -79,11 +89,25 @@ class StackWorkspaceScreenTest {
         composeRule.onNodeWithTag("input_quick_counter_value").assertTextContains("4")
     }
 
+    @Test
+    fun `status bar icons stay light over the studio chrome and reset on exit`() {
+        var shown by mutableStateOf(true)
+        setScreen(photoCount = 1, shown = { shown })
+        val window = requireNotNull(hostActivity).window
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        assertFalse(controller.isAppearanceLightStatusBars)
+
+        shown = false
+        composeRule.waitForIdle()
+        assertTrue(controller.isAppearanceLightStatusBars)
+    }
+
     private fun setScreen(
         photoCount: Int,
         demoAvailable: Boolean = false,
         onAddGalleryImages: () -> Unit = {},
-        onRemoveImage: (String) -> Unit = {}
+        onRemoveImage: (String) -> Unit = {},
+        shown: () -> Boolean = { true }
     ) {
         val images = (1..photoCount).map { n ->
             StackImage(
@@ -106,6 +130,8 @@ class StackWorkspaceScreenTest {
             currentCounterValue = 4
         )
         composeRule.setContent {
+            hostActivity = LocalActivity.current
+            if (!shown()) return@setContent
             StackWorkspaceScreen(
                 stack = stack,
                 activeImage = images.first(),

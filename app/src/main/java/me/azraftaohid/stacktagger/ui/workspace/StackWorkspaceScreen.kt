@@ -1,6 +1,10 @@
 package me.azraftaohid.stacktagger.ui.workspace
 
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -54,6 +58,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +75,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -133,6 +139,8 @@ fun StackWorkspaceScreen(
     } else {
         activeImage.title
     }
+
+    DarkStudioStatusBar()
 
     // The workspace is a studio: photos and tag colors are judged against a dark surround
     // whatever the system theme is.
@@ -790,5 +798,20 @@ private fun ImageActionsMenu(
             enabled = canRemove,
             modifier = Modifier.testTag("menu_remove_image")
         )
+    }
+}
+
+/**
+ * Keeps status-bar icons light while the always-dark studio chrome is on screen, so they stay
+ * readable in the light theme, and restores the activity's default edge-to-edge style on exit.
+ */
+@Composable
+private fun DarkStudioStatusBar() {
+    val activity = LocalActivity.current as? ComponentActivity
+    DisposableEffect(activity) {
+        activity?.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb())
+        )
+        onDispose { activity?.enableEdgeToEdge() }
     }
 }
