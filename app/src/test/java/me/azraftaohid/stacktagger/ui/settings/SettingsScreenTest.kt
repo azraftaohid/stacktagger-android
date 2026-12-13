@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -22,6 +23,7 @@ import java.util.Locale
 import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,6 +98,22 @@ class SettingsScreenTest {
         }
     }
 
+    @Test
+    fun `footer shows the app name and version below the sections`() {
+        setSettings()
+
+        composeRule.onNodeWithTag("text_app_version")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assert(hasText("StackTagger"))
+            .assert(hasText("Version $VERSION_NAME"))
+        val footerTop = composeRule.onNodeWithTag("text_app_version")
+            .getUnclippedBoundsInRoot().top
+        val lastRowBottom = composeRule.onNodeWithTag("radio_import_size_4096")
+            .getUnclippedBoundsInRoot().bottom
+        assertTrue(footerTop >= lastRowBottom)
+    }
+
     private fun setSettings(
         onKeepPhotoMetadataChange: (Boolean) -> Unit = {},
         onMaxImportDimensionChange: (Int) -> Unit = {}
@@ -105,6 +123,7 @@ class SettingsScreenTest {
             StackTaggerTheme {
                 SettingsScreen(
                     settings = settings,
+                    versionName = VERSION_NAME,
                     maxImportDimensionOptions = AppSettings.MAX_IMPORT_DIMENSION_OPTIONS,
                     onKeepPhotoMetadataChange = {
                         onKeepPhotoMetadataChange(it)
@@ -118,5 +137,9 @@ class SettingsScreenTest {
                 )
             }
         }
+    }
+
+    private companion object {
+        const val VERSION_NAME = "9.9.9-test"
     }
 }

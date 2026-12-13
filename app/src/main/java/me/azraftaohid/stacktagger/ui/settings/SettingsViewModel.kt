@@ -12,8 +12,10 @@ import me.azraftaohid.stacktagger.domain.model.AppSettings
 /**
  * The `settings` destination. Every change is written straight to [repository]; the photo
  * metadata choice is read at export time and the import size at the next import.
+ * [versionName] is the installed build's version, shown in the screen's footer.
  */
-class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
+class SettingsViewModel(private val repository: SettingsRepository, val versionName: String) :
+    ViewModel() {
     /** The stored settings, or null until they have been read once. */
     val settings: StateFlow<AppSettings?> = repository.settings.stateIn(
         scope = viewModelScope,

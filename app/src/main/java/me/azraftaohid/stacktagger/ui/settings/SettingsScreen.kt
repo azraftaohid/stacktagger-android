@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,6 +58,7 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     SettingsScreen(
         settings = settings,
+        versionName = viewModel.versionName,
         maxImportDimensionOptions = viewModel.maxImportDimensionOptions,
         onKeepPhotoMetadataChange = viewModel::setKeepPhotoMetadata,
         onMaxImportDimensionChange = viewModel::setMaxImportDimension,
@@ -64,11 +66,15 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     )
 }
 
-/** App settings. Shows only the top bar until [settings] has been read. */
+/**
+ * App settings, with an app name and [versionName] footer below the last section. Shows only
+ * the top bar until [settings] has been read.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings?,
+    versionName: String,
     maxImportDimensionOptions: List<Int>,
     onKeepPhotoMetadataChange: (Boolean) -> Unit,
     onMaxImportDimensionChange: (Int) -> Unit,
@@ -132,6 +138,7 @@ fun SettingsScreen(
                         onSelect = onMaxImportDimensionChange
                     )
                 }
+                AppVersionFooter(versionName = versionName)
             }
         }
     }
@@ -150,6 +157,31 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
         ) {
             content()
         }
+    }
+}
+
+/** A quiet, centered sign-off: the app name over its monospaced version, read as one node. */
+@Composable
+private fun AppVersionFooter(versionName: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) {}
+            .testTag("text_app_version")
+    ) {
+        Text(
+            text = "StackTagger",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = "Version $versionName",
+            style = MonoTypography.small,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

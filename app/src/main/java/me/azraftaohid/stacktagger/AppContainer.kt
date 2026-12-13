@@ -65,6 +65,11 @@ class AppContainer(context: Context) {
     }
 
     val settingsViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
-        initializer { SettingsViewModel(repository = settingsRepository) }
+        initializer {
+            SettingsViewModel(
+                repository = settingsRepository,
+                versionName = BuildConfig.VERSION_NAME
+            )
+        }
     }
 }

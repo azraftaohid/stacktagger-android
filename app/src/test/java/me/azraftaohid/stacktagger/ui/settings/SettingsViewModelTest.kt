@@ -32,13 +32,14 @@ class SettingsViewModelTest {
 
     @Test
     fun `defaults are metadata off and 3072 px`() = runTest {
-        val vm = SettingsViewModel(FakeSettingsRepository())
+        val vm = SettingsViewModel(FakeSettingsRepository(), VERSION_NAME)
         backgroundScope.launch(dispatcher) { vm.settings.collect {} }
 
         val settings = vm.settings.value!!
         assertFalse(settings.keepPhotoMetadata)
         assertEquals(3072, settings.maxImportDimension)
         assertEquals(listOf(2048, 3072, 4096), vm.maxImportDimensionOptions)
+        assertEquals(VERSION_NAME, vm.versionName)
     }
 
     @Test
@@ -46,7 +47,7 @@ class SettingsViewModelTest {
         val repository = FakeSettingsRepository(
             AppSettings(keepPhotoMetadata = true, maxImportDimension = 4096)
         )
-        val vm = SettingsViewModel(repository)
+        val vm = SettingsViewModel(repository, VERSION_NAME)
         backgroundScope.launch(dispatcher) { vm.settings.collect {} }
 
         assertEquals(AppSettings(true, 4096), vm.settings.value)
@@ -55,7 +56,7 @@ class SettingsViewModelTest {
     @Test
     fun `toggling metadata writes it and keeps the import size`() = runTest {
         val repository = FakeSettingsRepository(AppSettings(maxImportDimension = 2048))
-        val vm = SettingsViewModel(repository)
+        val vm = SettingsViewModel(repository, VERSION_NAME)
         backgroundScope.launch(dispatcher) { vm.settings.collect {} }
 
         vm.setKeepPhotoMetadata(true)
@@ -72,7 +73,7 @@ class SettingsViewModelTest {
     @Test
     fun `choosing an import size writes it and keeps the metadata choice`() = runTest {
         val repository = FakeSettingsRepository(AppSettings(keepPhotoMetadata = true))
-        val vm = SettingsViewModel(repository)
+        val vm = SettingsViewModel(repository, VERSION_NAME)
 
         vm.setMaxImportDimension(2048)
 
@@ -85,11 +86,15 @@ class SettingsViewModelTest {
     @Test
     fun `an import size outside the options is ignored`() = runTest {
         val repository = FakeSettingsRepository()
-        val vm = SettingsViewModel(repository)
+        val vm = SettingsViewModel(repository, VERSION_NAME)
 
         vm.setMaxImportDimension(1000)
 
         assertEquals(0, repository.updateCount)
         assertEquals(AppSettings(), repository.settings.value)
+    }
+
+    private companion object {
+        const val VERSION_NAME = "9.9.9-test"
     }
 }
