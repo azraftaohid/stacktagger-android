@@ -302,6 +302,67 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `cancelling an import that is already committing reports its real result`() = runTest {
+        val backup = FakeAppBackupManager().apply {
+            progressSteps =
+                listOf(BackupProgress("Saving restored data…", 5, 5, cancellable = false))
+            finishDespiteCancel = true
+        }
+        val vm = viewModel(backup)
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+        backup.gate = CompletableDeferred()
+        vm.confirmImport(BackupImportMode.REPLACE_ALL)
+
+        vm.cancelActiveTransfer()
+        val whileCommitting = vm.backupState.value
+        backup.gate!!.complete(Unit)
+
+        assertEquals(
+            BackupTransferState.Importing(
+                BackupProgress("Saving restored data…", 5, 5, cancellable = false)
+            ),
+            whileCommitting
+        )
+        assertEquals(0, backup.cancellations)
+        assertEquals(BackupTransferState.Idle, vm.backupState.value)
+        assertEquals(listOf(message("Backup restored: 2 stacks, 5 photos, 9 tags.")), events)
+    }
+
+    @Test
+    fun `cancelling a merge that is already committing reports what was added`() = runTest {
+        val backup = FakeAppBackupManager().apply { finishDespiteCancel = true }
+        val vm = viewModel(backup)
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+        backup.gate = CompletableDeferred()
+        vm.confirmImport(BackupImportMode.MERGE)
+
+        vm.cancelActiveTransfer()
+        backup.gate!!.complete(Unit)
+
+        assertEquals(BackupTransferState.Idle, vm.backupState.value)
+        assertEquals(listOf(message("Backup merged: added 2 stacks, 5 photos, 9 tags.")), events)
+    }
+
+    @Test
+    fun `cancelling an export that already finished reports it as exported`() = runTest {
+        val backup = FakeAppBackupManager().apply {
+            gate = CompletableDeferred()
+            finishDespiteCancel = true
+        }
+        val vm = viewModel(backup)
+        val events = collectEvents(vm)
+        vm.exportBackupTo(DEST)
+
+        vm.cancelActiveTransfer()
+        backup.gate!!.complete(Unit)
+
+        assertEquals(BackupTransferState.Idle, vm.backupState.value)
+        assertEquals(listOf(message("Backup exported: 2 stacks, 5 photos, 9 tags.")), events)
+    }
+
+    @Test
     fun `cancelling an inspection returns to idle`() = runTest {
         val backup = FakeAppBackupManager().apply { gate = CompletableDeferred() }
         val vm = viewModel(backup)
@@ -311,6 +372,23 @@ class SettingsViewModelTest {
 
         assertEquals(1, backup.cancellations)
         assertEquals(BackupTransferState.Idle, vm.backupState.value)
+    }
+
+    @Test
+    fun `an inspection cancelled as it finishes does not ask to confirm`() = runTest {
+        val backup = FakeAppBackupManager().apply {
+            gate = CompletableDeferred()
+            finishDespiteCancel = true
+        }
+        val vm = viewModel(backup)
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+
+        vm.cancelActiveTransfer()
+        backup.gate!!.complete(Unit)
+
+        assertEquals(BackupTransferState.Idle, vm.backupState.value)
+        assertEquals(listOf(message("Backup transfer cancelled.")), events)
     }
 
     @Test

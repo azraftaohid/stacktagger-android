@@ -2,6 +2,8 @@ package me.azraftaohid.stacktagger.testing
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.azraftaohid.stacktagger.domain.AppBackupManager
 import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.domain.model.BackupExportResult
@@ -14,7 +16,8 @@ import me.azraftaohid.stacktagger.domain.model.BackupSummary
 /**
  * In-memory [AppBackupManager] for ViewModel tests. Each call is recorded, reports
  * [progressSteps], then waits on [gate] when one is set (so a test can observe or cancel a
- * transfer in flight) before returning the configured result.
+ * transfer in flight) before returning the configured result. With [finishDespiteCancel] the wait
+ * cannot be cancelled, like a real transfer that has started committing.
  */
 class FakeAppBackupManager : AppBackupManager {
     var fileName = "stacktagger-backup-test.zip"
@@ -27,6 +30,9 @@ class FakeAppBackupManager : AppBackupManager {
 
     /** When set, every call suspends here after reporting progress until it completes. */
     var gate: CompletableDeferred<Unit>? = null
+
+    /** When true, the wait on [gate] ignores cancellation and the call returns its result. */
+    var finishDespiteCancel = false
 
     val exportCalls = mutableListOf<String>()
     val inspectCalls = mutableListOf<String>()
@@ -73,7 +79,11 @@ class FakeAppBackupManager : AppBackupManager {
             progressSteps.forEach(onProgress)
         }
         try {
-            gate?.await()
+            if (finishDespiteCancel) {
+                withContext(NonCancellable) { gate?.await() }
+            } else {
+                gate?.await()
+            }
         } catch (e: CancellationException) {
             cancellations++
             throw e

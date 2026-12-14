@@ -9,8 +9,16 @@ enum class BackupImportMode {
     REPLACE_ALL
 }
 
-/** One progress step of a backup export or import; [current] counts up to [total]. */
-data class BackupProgress(val label: String, val current: Int, val total: Int)
+/**
+ * One progress step of a backup export or import; [current] counts up to [total].
+ * [cancellable] is false once the transfer is committing and can only run to its end.
+ */
+data class BackupProgress(
+    val label: String,
+    val current: Int,
+    val total: Int,
+    val cancellable: Boolean = true
+)
 
 /** What a validated backup file contains, shown before the user confirms an import. */
 data class BackupSummary(

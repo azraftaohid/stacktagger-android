@@ -2,11 +2,11 @@ package me.azraftaohid.stacktagger.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,7 +107,7 @@ class SettingsViewModel(
             val result = backupManager.exportBackup(destinationUri) { progress ->
                 showProgress(job, BackupTransferState.Exporting(progress))
             }
-            finishTransfer(exportMessage(result))
+            exportMessage(result)
         }
     }
 
@@ -118,13 +118,15 @@ class SettingsViewModel(
         startTransfer {
             when (val result = backupManager.inspectBackup(sourceUri)) {
                 is BackupInspectResult.Valid -> {
+                    // A cancelled inspection must not open the confirmation dialog.
                     ensureActive()
                     transferJob = null
                     backupStateFlow.value =
                         BackupTransferState.ConfirmImport(sourceUri, result.summary)
+                    null
                 }
 
-                is BackupInspectResult.Invalid -> finishTransfer(result.message)
+                is BackupInspectResult.Invalid -> result.message
             }
         }
     }
@@ -138,7 +140,7 @@ class SettingsViewModel(
             val result = backupManager.importBackup(pending.sourceUri, mode) { progress ->
                 showProgress(job, BackupTransferState.Importing(progress))
             }
-            finishTransfer(importMessage(result))
+            importMessage(result)
         }
     }
 
@@ -148,40 +150,50 @@ class SettingsViewModel(
         }
     }
 
-    /** Stops the transfer in flight; anything it wrote is rolled back by [backupManager]. */
+    /**
+     * Asks the transfer in flight to stop; anything it wrote is rolled back by [backupManager].
+     * The transfer ends itself: as cancelled, or with its real result if it had already
+     * committed and could no longer stop.
+     */
     fun cancelActiveTransfer() {
-        val job = transferJob ?: return
-        transferJob = null
-        job.cancel()
-        backupStateFlow.value = BackupTransferState.Idle
-        eventChannel.trySend(SettingsEvent.ShowMessage(CANCELLED_MESSAGE))
+        transferJob?.cancel()
     }
 
     /**
+     * Runs [block] as the transfer in flight, then ends it with the message [block] returns
+     * (none when it moved on to another state itself), or as cancelled.
+     *
      * Records the transfer's job before it runs: on `Main.immediate` a transfer that never
      * suspends would otherwise finish before [transferJob] is set, leaving a stale job.
      */
-    private fun startTransfer(block: suspend CoroutineScope.() -> Unit) {
-        val job = viewModelScope.launch(start = CoroutineStart.LAZY, block = block)
+    private fun startTransfer(block: suspend CoroutineScope.() -> String?) {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val message = try {
+                block()
+            } catch (e: CancellationException) {
+                finishTransfer(CANCELLED_MESSAGE)
+                throw e
+            }
+            if (message != null) finishTransfer(message)
+        }
         transferJob = job
         job.start()
     }
 
     /**
-     * Shows [next] only while [job] is active and the state is still of [next]'s kind, so a
-     * late callback (progress arrives on an I/O thread) cannot reopen a cancelled dialog.
+     * Shows [next] only while [job] is the active transfer and the state is still of [next]'s
+     * kind, so a late callback (progress arrives on an I/O thread) cannot reopen a dialog.
      */
     private fun showProgress(job: Job, next: BackupTransferState) {
-        if (!job.isActive) return
+        if (!job.isActive || transferJob !== job) return
         backupStateFlow.update { current -> if (current::class == next::class) next else current }
     }
 
-    /** Ends the transfer with [message], unless it was cancelled (which already did). */
-    private suspend fun finishTransfer(message: String) {
-        currentCoroutineContext().ensureActive()
+    /** Returns to idle and shows [message]; never suspends, so a cancelled job can call it. */
+    private fun finishTransfer(message: String) {
         transferJob = null
         backupStateFlow.value = BackupTransferState.Idle
-        eventChannel.send(SettingsEvent.ShowMessage(message))
+        eventChannel.trySend(SettingsEvent.ShowMessage(message))
     }
 
     private companion object {

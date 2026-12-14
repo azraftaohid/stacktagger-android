@@ -1,7 +1,10 @@
 package me.azraftaohid.stacktagger.data.backup
 
+import android.content.ContentResolver
 import android.content.Context
 import android.database.SQLException
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.net.toUri
 import java.io.EOFException
@@ -15,6 +18,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +45,11 @@ import me.azraftaohid.stacktagger.domain.model.BackupProgress
  * extracts the photos under freshly generated IDs. Rows are inserted in one transaction only once
  * every photo is extracted and verified; until then any failure or cancellation deletes every
  * extracted file and leaves the database untouched. Replaced stacks' folders are deleted only
- * after the transaction commits.
+ * after the transaction commits. Once the commit starts it runs to its end, and a cancellation
+ * that arrives during it yields the committed result instead.
+ *
+ * An export that fails or is cancelled deletes its partly written destination document through
+ * [deleteDocument] (or directly, for a `file://` URI) on a best-effort basis.
  */
 class ZipAppBackupManager(
     context: Context,
@@ -51,6 +59,10 @@ class ZipAppBackupManager(
     private val appVersion: String,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : AppBackupManager {
+    /** Deletes a `content://` document; replaceable so tests need no document provider. */
+    internal var deleteDocument: (ContentResolver, Uri) -> Boolean =
+        DocumentsContract::deleteDocument
+
     private val contentResolver = context.applicationContext.contentResolver
 
     override fun suggestedBackupFileName(nowMillis: Long): String {
@@ -61,17 +73,32 @@ class ZipAppBackupManager(
     override suspend fun exportBackup(
         destinationUri: String,
         onProgress: (BackupProgress) -> Unit
-    ): BackupExportResult = try {
-        withContext(ioDispatcher) { writeBackup(destinationUri, onProgress) }
-    } catch (e: BackupExportException) {
-        Log.w(TAG, "Backup export stopped", e)
-        BackupExportResult.Failure(e.userMessage)
-    } catch (e: IOException) {
-        exportFailure(e)
-    } catch (e: SecurityException) {
-        exportFailure(e)
-    } catch (e: IllegalArgumentException) {
-        exportFailure(e)
+    ): BackupExportResult {
+        // Outside withContext: cancellation can also strike when withContext returns. Set only
+        // once the archive is closed, so a finished export is neither deleted nor reported as
+        // cancelled.
+        var completedResult: BackupExportResult.Success? = null
+        return try {
+            withContext(ioDispatcher) {
+                writeBackup(destinationUri, onProgress).also { completedResult = it }
+            }
+        } catch (e: CancellationException) {
+            completedResult ?: throw e
+        } catch (e: BackupExportException) {
+            Log.w(TAG, "Backup export stopped", e)
+            BackupExportResult.Failure(e.userMessage)
+        } catch (e: IOException) {
+            exportFailure(e)
+        } catch (e: SecurityException) {
+            exportFailure(e)
+        } catch (e: IllegalArgumentException) {
+            exportFailure(e)
+        } finally {
+            // Runs after writeBackup closed the archive stream, so nothing writes to it anymore.
+            if (completedResult == null) {
+                withContext(NonCancellable + ioDispatcher) { deletePartialExport(destinationUri) }
+            }
+        }
     }
 
     override suspend fun inspectBackup(sourceUri: String): BackupInspectResult = try {
@@ -98,12 +125,18 @@ class ZipAppBackupManager(
         // Outside withContext: cancellation can also strike when withContext returns.
         val createdStackIds = mutableSetOf<String>()
         var committed = false
+        // The outcome of a committed restore, returned even if a cancellation arrives after it.
+        var committedResult: BackupImportResult? = null
         return try {
             withContext(ioDispatcher) {
                 onProgress(BackupProgress(LABEL_CHECKING, 0, 1))
                 val manifest = scanArchive(sourceUri).manifest
                 val plan = manifest.toRestorePlan()
                 val paths = extractPhotos(sourceUri, plan, createdStackIds, onProgress)
+                // A cancellation that arrived with the last photo still rolls everything back.
+                currentCoroutineContext().ensureActive()
+                val total = plan.photos.size
+                onProgress(BackupProgress(LABEL_SAVING, total, total, cancellable = false))
                 // Once the rows commit, the restore must finish: their files are now in use.
                 withContext(NonCancellable) {
                     val oldStackIds = stackDao.importStacks(
@@ -113,14 +146,20 @@ class ZipAppBackupManager(
                         replaceExisting = mode == BackupImportMode.REPLACE_ALL
                     )
                     committed = true
-                    try {
+                    val result = try {
                         settingsRepository.update { manifest.settings }
+                        BackupImportResult.Success(mode, plan.stacks.size, total, plan.tags.size)
+                    } catch (e: IOException) {
+                        importFailure(e, MESSAGE_SETTINGS_NOT_SAVED)
                     } finally {
                         fileStore.deleteStackDirectories(oldStackIds)
                     }
+                    committedResult = result
+                    result
                 }
-                BackupImportResult.Success(mode, plan.stacks.size, plan.photos.size, plan.tags.size)
             }
+        } catch (e: CancellationException) {
+            committedResult ?: throw e
         } catch (e: InvalidBackupException) {
             importFailure(e, e.userMessage)
         } catch (e: IOException) {
@@ -275,6 +314,35 @@ class ZipAppBackupManager(
         contentResolver.openInputStream(sourceUri.toUri())
             ?: throw IOException("No input stream for the backup file")
 
+    /**
+     * Best-effort removal of a failed or cancelled export's destination. Some document providers
+     * cannot delete documents; that is logged and ignored, so the original outcome stands.
+     */
+    private fun deletePartialExport(destinationUri: String) {
+        val uri = destinationUri.toUri()
+        try {
+            val deleted = when (uri.scheme) {
+                ContentResolver.SCHEME_FILE -> uri.path?.let { File(it).delete() } ?: false
+                ContentResolver.SCHEME_CONTENT -> deleteDocument(contentResolver, uri)
+                else -> false
+            }
+            if (!deleted) Log.w(TAG, "Partial backup file was not deleted")
+        } catch (e: SecurityException) {
+            partialExportNotDeleted(e)
+        } catch (e: IllegalArgumentException) {
+            partialExportNotDeleted(e)
+        } catch (e: UnsupportedOperationException) {
+            partialExportNotDeleted(e)
+        } catch (e: IOException) {
+            // Includes the FileNotFoundException of a document that is already gone.
+            partialExportNotDeleted(e)
+        }
+    }
+
+    private fun partialExportNotDeleted(e: Exception) {
+        Log.w(TAG, "Partial backup file could not be deleted", e)
+    }
+
     private fun exportFailure(e: Exception): BackupExportResult.Failure {
         Log.w(TAG, "Backup export failed", e)
         return BackupExportResult.Failure(MESSAGE_EXPORT_FAILED)
@@ -310,6 +378,7 @@ class ZipAppBackupManager(
         const val LABEL_EXPORTING = "Exporting photos…"
         const val LABEL_CHECKING = "Checking backup…"
         const val LABEL_RESTORING = "Restoring photos…"
+        const val LABEL_SAVING = "Saving restored data…"
 
         const val MESSAGE_EXPORT_FAILED = "The backup could not be saved."
         const val MESSAGE_MISSING_PHOTO =

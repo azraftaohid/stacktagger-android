@@ -160,7 +160,8 @@ fun BackupImportConfirmDialog(
 
 /**
  * Progress of a backup transfer: determinate once [progress] has a total, indeterminate before.
- * Only [onCancel] closes it; a tap outside does not.
+ * Only [onCancel] closes it; a tap outside does not. Cancel is disabled while [progress] is not
+ * [BackupProgress.cancellable].
  */
 @Composable
 fun BackupProgressDialog(title: String, progress: BackupProgress, onCancel: () -> Unit) {
@@ -211,8 +212,10 @@ fun BackupProgressDialog(title: String, progress: BackupProgress, onCancel: () -
             }
         },
         confirmButton = {
+            // Disabled once the transfer is committing and can no longer stop.
             TextButton(
                 onClick = onCancel,
+                enabled = progress.cancellable,
                 shape = CircleShape,
                 modifier = Modifier.testTag("btn_cancel_backup")
             ) {

@@ -273,6 +273,28 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `progress dialog disables cancel once the transfer is committing`() {
+        var cancels = 0
+        var progress by mutableStateOf(BackupProgress("Restoring photos…", 5, 5))
+        composeRule.setContent {
+            StackTaggerTheme {
+                BackupProgressDialog(
+                    title = "Restoring Backup",
+                    progress = progress,
+                    onCancel = { cancels++ }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("btn_cancel_backup").assertIsEnabled()
+        progress = BackupProgress("Saving restored data…", 5, 5, cancellable = false)
+
+        composeRule.onNodeWithText("Saving restored data…").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_cancel_backup").assertIsNotEnabled().performClick()
+        assertEquals(0, cancels)
+    }
+
+    @Test
     fun `progress dialog without a total is indeterminate`() {
         composeRule.setContent {
             StackTaggerTheme {

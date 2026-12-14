@@ -1,5 +1,6 @@
 package me.azraftaohid.stacktagger.data.backup
 
+import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -19,10 +20,12 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.azraftaohid.stacktagger.data.db.ImageStackEntity
 import me.azraftaohid.stacktagger.data.db.StackDatabase
@@ -53,6 +56,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -169,13 +173,93 @@ class ZipAppBackupManagerTest : BackupManagerTestBase() {
     @Test
     fun `export fails cleanly when a stored photo is missing`() {
         seedAlpha()
-        File(context.filesDir, "stacks/$STACK_A/img_${imageIdOf(STACK_A, 1)}.jpg").delete()
-        val target = backupFile()
+        deleteSecondAlphaPhoto()
+        // The document picker has already created the (empty) destination document.
+        val target = backupFile().apply { createNewFile() }
 
         val result = runBlocking { manager.exportBackup(uriOf(target)) }
 
-        assertTrue(result is BackupExportResult.Failure)
+        assertEquals(BackupExportResult.Failure(MESSAGE_MISSING_PHOTO), result)
         assertFalse(target.exists())
+    }
+
+    // endregion
+
+    // region partial exports
+
+    @Test
+    fun `cancelling mid export deletes the partial archive`() {
+        seedAlpha()
+        val target = backupFile().apply { createNewFile() }
+
+        val export = exportCancelledAfterFirstPhoto(manager, uriOf(target))
+
+        assertTrue(export.isCancelled)
+        assertThrows(CancellationException::class.java) { runBlocking { export.await() } }
+        assertFalse(target.exists())
+    }
+
+    @Test
+    fun `a failed export to a document deletes that document`() {
+        seedAlpha()
+        deleteSecondAlphaPhoto()
+        val deleted = mutableListOf<Uri>()
+        val documents = managerDeletingWith { _, uri ->
+            deleted += uri
+            true
+        }
+
+        val result = runBlocking { documents.exportBackup(DOCUMENT_URI) }
+
+        assertEquals(BackupExportResult.Failure(MESSAGE_MISSING_PHOTO), result)
+        assertEquals(listOf(Uri.parse(DOCUMENT_URI)), deleted)
+    }
+
+    @Test
+    fun `a provider that cannot delete documents keeps the export failure`() {
+        seedAlpha()
+        deleteSecondAlphaPhoto()
+        val documents = managerDeletingWith { _, _ -> throw UnsupportedOperationException() }
+
+        val result = runBlocking { documents.exportBackup(DOCUMENT_URI) }
+
+        assertEquals(BackupExportResult.Failure(MESSAGE_MISSING_PHOTO), result)
+    }
+
+    @Test
+    fun `a cancelled export to a document still cancels when deletion is refused`() {
+        seedAlpha()
+        val uri = Uri.parse(DOCUMENT_URI)
+        shadowOf(context.contentResolver).registerOutputStream(uri, ByteArrayOutputStream())
+        val deleted = mutableListOf<Uri>()
+        val documents = managerDeletingWith { _, target ->
+            deleted += target
+            throw SecurityException("Not allowed")
+        }
+
+        val export = exportCancelledAfterFirstPhoto(documents, DOCUMENT_URI)
+
+        assertTrue(export.isCancelled)
+        assertThrows(CancellationException::class.java) { runBlocking { export.await() } }
+        assertEquals(listOf(uri), deleted)
+    }
+
+    @Test
+    fun `a completed export to a document is kept`() {
+        seedAlpha()
+        val written = ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStream(Uri.parse(DOCUMENT_URI), written)
+        val deleted = mutableListOf<Uri>()
+        val documents = managerDeletingWith { _, uri ->
+            deleted += uri
+            true
+        }
+
+        val result = runBlocking { documents.exportBackup(DOCUMENT_URI) }
+
+        assertEquals(BackupExportResult.Success(1, 2, 3), result)
+        assertTrue(written.size() > 0)
+        assertTrue(deleted.isEmpty())
     }
 
     // endregion
@@ -358,6 +442,58 @@ class ZipAppBackupManagerTest : BackupManagerTestBase() {
         assertEquals(listOf(STACK_A), stackDirs())
     }
 
+    @Test
+    fun `cancelling as the last photo is restored still rolls back`() {
+        seedAlpha()
+        val backup = exportBackup()
+        val before = allStacks()
+        val filesBefore = storedFiles()
+        val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+
+        val restore = scope.async {
+            manager.importBackup(uriOf(backup), BackupImportMode.REPLACE_ALL) { progress ->
+                if (progress.current == 2 && progress.cancellable) scope.cancel()
+            }
+        }
+        runBlocking { restore.join() }
+
+        assertTrue(restore.isCancelled)
+        assertEquals(before, allStacks())
+        assertEquals(filesBefore, storedFiles())
+        assertEquals(AppSettings(), settings.settings.value)
+    }
+
+    @Test
+    fun `cancelling while the restore commits returns its result and keeps it`() {
+        seedAlpha()
+        runBlocking { settings.update { BACKED_UP_SETTINGS } }
+        val backup = exportBackup()
+        runBlocking { settings.update { AppSettings() } }
+        val progress = mutableListOf<BackupProgress>()
+        var result: BackupImportResult? = null
+        val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+
+        val restore = scope.launch {
+            result = manager.importBackup(uriOf(backup), BackupImportMode.REPLACE_ALL) { step ->
+                progress += step
+                if (!step.cancellable) scope.cancel()
+            }
+        }
+        runBlocking { restore.join() }
+
+        assertEquals(BackupImportResult.Success(BackupImportMode.REPLACE_ALL, 1, 2, 3), result)
+        assertEquals(
+            BackupProgress("Saving restored data…", 2, 2, cancellable = false),
+            progress.last()
+        )
+        assertTrue(progress.dropLast(1).all { it.cancellable })
+        val after = allStacks()
+        assertEquals(1, after.size)
+        assertEquals(storedPathsOf(after), storedFiles())
+        assertFalse(stackDir(STACK_A).exists())
+        assertEquals(BACKED_UP_SETTINGS, settings.settings.value)
+    }
+
     // endregion
 
     @Test
@@ -377,5 +513,34 @@ class ZipAppBackupManagerTest : BackupManagerTestBase() {
             Locale.setDefault(originalLocale)
             TimeZone.setDefault(originalZone)
         }
+    }
+
+    private fun deleteSecondAlphaPhoto() {
+        File(context.filesDir, "stacks/$STACK_A/img_${imageIdOf(STACK_A, 1)}.jpg").delete()
+    }
+
+    /** [manager], deleting documents with [delete] instead of a document provider. */
+    private fun managerDeletingWith(delete: (ContentResolver, Uri) -> Boolean) =
+        manager.apply { deleteDocument = delete }
+
+    /** Exports Alpha's two photos to [uri], cancelling once the first is written. */
+    private fun exportCancelledAfterFirstPhoto(
+        target: ZipAppBackupManager,
+        uri: String
+    ): Deferred<BackupExportResult> {
+        val scope = CoroutineScope(Job() + Dispatchers.Unconfined)
+        val export = scope.async {
+            target.exportBackup(uri) { progress ->
+                if (progress.current == 1 && progress.total == 2) scope.cancel()
+            }
+        }
+        runBlocking { export.join() }
+        return export
+    }
+
+    private companion object {
+        const val DOCUMENT_URI = "content://com.example.documents/document/backup.zip"
+        const val MESSAGE_MISSING_PHOTO =
+            "A photo in your library is missing, so the backup could not be created."
     }
 }
