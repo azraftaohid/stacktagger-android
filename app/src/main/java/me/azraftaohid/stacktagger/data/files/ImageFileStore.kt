@@ -6,12 +6,15 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.storage.StorageManager
 import android.util.Log
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,7 +41,10 @@ class ImageFileStore internal constructor(
     private val ioDispatcher: CoroutineDispatcher,
     private val decodeImage: (ImageDecoder.Source, ImageDecoder.OnHeaderDecodedListener) -> Bitmap?,
     private val decodeStream: (InputStream, BitmapFactory.Options) -> Bitmap?,
-    private val transformBitmap: (Bitmap, Matrix) -> Bitmap
+    private val transformBitmap: (Bitmap, Matrix) -> Bitmap,
+    private val allocatableBytes: (File) -> Long = { dir ->
+        allocatableBytesOf(context.applicationContext, dir)
+    }
 ) {
     constructor(context: Context, ioDispatcher: CoroutineDispatcher = Dispatchers.IO) : this(
         context = context,
@@ -162,6 +168,67 @@ class ImageFileStore internal constructor(
     /** Deletes `stacks/<stackId>/`; call only after the stack row is deleted. */
     suspend fun deleteStackDirectory(stackId: String) = withContext(ioDispatcher) {
         File(filesDir, "$STACKS_DIR/$stackId").deleteRecursively()
+    }
+
+    /** Deletes `stacks/<id>/` for each of [stackIds]; call only after their rows are deleted. */
+    suspend fun deleteStackDirectories(stackIds: Collection<String>) = withContext(ioDispatcher) {
+        stackIds.filter { SAFE_ID_PATTERN.matches(it) }.forEach { stackId ->
+            File(filesDir, "$STACKS_DIR/$stackId").deleteRecursively()
+        }
+    }
+
+    /**
+     * The stored photo at [relativePath], or null when it does not exist, is not a regular file,
+     * or resolves outside `filesDir/stacks/`. Blocking: call on an I/O thread.
+     */
+    fun resolveExistingFile(relativePath: String): File? = try {
+        val root = File(filesDir, STACKS_DIR).canonicalFile
+        val file = File(filesDir, relativePath).canonicalFile
+        file.takeIf { it.path.startsWith(root.path + File.separator) && it.isFile }
+    } catch (e: IOException) {
+        Log.w(TAG, "Could not resolve a stored photo", e)
+        null
+    }
+
+    /**
+     * Bytes photo storage can still take, counting cached data the system may clear, or
+     * [Long.MAX_VALUE] when the volume cannot be queried. Blocking: call on an I/O thread.
+     */
+    fun usableStorageBytes(): Long = try {
+        allocatableBytes(filesDir)
+    } catch (e: IOException) {
+        Log.w(TAG, "Could not query free storage", e)
+        Long.MAX_VALUE
+    }
+
+    /**
+     * Copies [input] byte for byte (EXIF untouched, no re-encode) to
+     * `stacks/<stackId>/img_<imageId>.jpg`, reading at most [maxBytes]. Returns the relative path
+     * and the bytes written, or null, keeping no file, when the target already exists, [input]
+     * holds more than [maxBytes], or the bytes are not a decodable JPEG. A partial file is also
+     * deleted when [input] throws. Leaves [input] open. Blocking: call on an I/O thread.
+     */
+    fun writeRawPhotoStream(
+        stackId: String,
+        imageId: String,
+        input: InputStream,
+        maxBytes: Long
+    ): Pair<String, Long>? {
+        require(SAFE_ID_PATTERN.matches(stackId) && SAFE_ID_PATTERN.matches(imageId))
+        val stackDir = File(filesDir, "$STACKS_DIR/$stackId").apply { mkdirs() }
+        val dest = File(stackDir, "img_$imageId.jpg")
+        // Never overwrite (or, on failure, delete) a file this call did not create.
+        if (!dest.createNewFile()) return null
+        var stored: Pair<String, Long>? = null
+        try {
+            val written = FileOutputStream(dest).use { copyAtMost(input, it, maxBytes) }
+            if (written >= 0 && isDecodableJpeg(dest)) {
+                stored = "$STACKS_DIR/$stackId/${dest.name}" to written
+            }
+        } finally {
+            if (stored == null) dest.delete()
+        }
+        return stored
     }
 
     /**
@@ -295,6 +362,39 @@ class ImageFileStore internal constructor(
     companion object {
         private const val TAG = "ImageFileStore"
         private const val STACKS_DIR = "stacks"
+        private const val COPY_BUFFER_BYTES = 64 * 1024
+        private const val JPEG_MIME_TYPE = "image/jpeg"
+
+        /** Stack and photo IDs used in file names: UUIDs, never path separators or dots. */
+        private val SAFE_ID_PATTERN = Regex("^[A-Za-z0-9_-]+$")
+
+        /** Bytes the volume holding [dir] can still allocate, counting clearable cache. */
+        private fun allocatableBytesOf(context: Context, dir: File): Long {
+            val storage = context.getSystemService(StorageManager::class.java)
+            return storage.getAllocatableBytes(storage.getUuidForPath(dir))
+        }
+
+        /** Copies up to [maxBytes] bytes; returns how many, or -1 when [input] holds more. */
+        private fun copyAtMost(input: InputStream, output: OutputStream, maxBytes: Long): Long {
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            var total = 0L
+            var read = input.read(buffer)
+            while (read >= 0) {
+                total += read
+                if (total > maxBytes) return -1
+                output.write(buffer, 0, read)
+                read = input.read(buffer)
+            }
+            return total
+        }
+
+        /** True when [file]'s header decodes as a JPEG with positive dimensions. */
+        private fun isDecodableJpeg(file: File): Boolean {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            return bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                bounds.outMimeType == JPEG_MIME_TYPE
+        }
 
         /** [ImageDecoder.decodeBitmap], or null when the decoder rejects the source. */
         private fun decodeOrNull(

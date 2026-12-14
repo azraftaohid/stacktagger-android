@@ -123,6 +123,38 @@ interface StackDao {
         sequencePreference: RetroactiveStylePreference
     )
 
+    /** Every stack with its photos and tags, oldest first: the full contents of a backup. */
+    @Transaction
+    @Query("SELECT * FROM image_stacks ORDER BY createdAt ASC")
+    suspend fun getAllStacksWithDetails(): List<StackWithDetails>
+
+    @Insert
+    suspend fun insertStacks(stacks: List<ImageStackEntity>)
+
+    /** Deletes every stack; their photos and tags go with them (`ON DELETE CASCADE`). */
+    @Query("DELETE FROM image_stacks")
+    suspend fun deleteAllStacks()
+
+    /**
+     * Restores a backup in one transaction. With [replaceExisting], every existing stack is
+     * deleted first. Returns the IDs of the deleted stacks (empty when nothing was replaced) so
+     * the caller deletes their photo folders only after this transaction commits.
+     */
+    @Transaction
+    suspend fun importStacks(
+        stacks: List<ImageStackEntity>,
+        images: List<StackImageEntity>,
+        tags: List<TagItemEntity>,
+        replaceExisting: Boolean
+    ): List<String> {
+        val oldStackIds = if (replaceExisting) getAllStackIds() else emptyList()
+        if (replaceExisting) deleteAllStacks()
+        if (stacks.isNotEmpty()) insertStacks(stacks)
+        if (images.isNotEmpty()) insertImages(images)
+        if (tags.isNotEmpty()) insertTags(tags)
+        return oldStackIds
+    }
+
     @Query("SELECT id FROM image_stacks")
     suspend fun getAllStackIds(): List<String>
 

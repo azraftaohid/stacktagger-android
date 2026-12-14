@@ -11,6 +11,7 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -312,12 +313,109 @@ class ImageFileStoreTest {
         assertFalse(stackDir().exists())
     }
 
+    @Test
+    fun `writeRawPhotoStream copies a jpeg byte for byte`() {
+        val bytes = File(sourceUriPath(sourceJpeg("a.jpg", exif = mapOf(MAKE)))).readBytes()
+
+        val stored = store.writeRawPhotoStream(STACK, "img-1", bytes.inputStream(), MAX_BYTES)
+
+        assertEquals("stacks/$STACK/img_img-1.jpg" to bytes.size.toLong(), stored)
+        val file = File(context.filesDir, stored!!.first)
+        assertTrue(file.readBytes().contentEquals(bytes))
+        assertEquals(MAKE.second, ExifInterface(file).getAttribute(MAKE.first))
+    }
+
+    @Test
+    fun `writeRawPhotoStream keeps no file for oversized or undecodable input`() {
+        val jpeg = File(sourceUriPath(sourceJpeg("a.jpg"))).readBytes()
+
+        val oversized = store.writeRawPhotoStream(STACK, "big", jpeg.inputStream(), 10L)
+        val corrupt = store.writeRawPhotoStream(
+            STACK,
+            "bad",
+            "not an image".toByteArray().inputStream(),
+            MAX_BYTES
+        )
+
+        assertEquals(null, oversized)
+        assertEquals(null, corrupt)
+        assertTrue(storedFiles().isEmpty())
+    }
+
+    @Test
+    fun `writeRawPhotoStream never overwrites or deletes an existing file`() {
+        val existing = File(stackDir(), "img_img-1.jpg").apply {
+            parentFile?.mkdirs()
+            writeText("keep me")
+        }
+        val jpeg = File(sourceUriPath(sourceJpeg("a.jpg"))).readBytes()
+
+        val stored = store.writeRawPhotoStream(STACK, "img-1", jpeg.inputStream(), MAX_BYTES)
+
+        assertEquals(null, stored)
+        assertEquals("keep me", existing.readText())
+    }
+
+    @Test
+    fun `resolveExistingFile returns only regular files under the stacks folder`() {
+        val photo = File(stackDir(), "a.jpg").apply {
+            parentFile?.mkdirs()
+            writeText("jpeg")
+        }
+        File(context.filesDir, "outside.jpg").writeText("secret")
+
+        assertEquals(photo.canonicalFile, store.resolveExistingFile("stacks/$STACK/a.jpg"))
+        assertEquals(null, store.resolveExistingFile("stacks/$STACK/missing.jpg"))
+        assertEquals(null, store.resolveExistingFile("stacks/$STACK"))
+        assertEquals(null, store.resolveExistingFile("stacks/../outside.jpg"))
+        assertEquals(null, store.resolveExistingFile("outside.jpg"))
+    }
+
+    @Test
+    fun `deleteStackDirectories removes only the named stacks`() = runBlocking {
+        listOf("s-1", "s-2", "s-3").forEach { id ->
+            File(stackDir(id), "a.jpg").apply { parentFile?.mkdirs() }.writeText("jpeg")
+        }
+
+        store.deleteStackDirectories(listOf("s-1", "s-3", "../.."))
+
+        assertFalse(stackDir("s-1").exists())
+        assertTrue(stackDir("s-2").exists())
+        assertFalse(stackDir("s-3").exists())
+        assertTrue(context.filesDir.exists())
+    }
+
+    @Test
+    fun `usableStorageBytes reports the volume's allocatable bytes`() {
+        assertEquals(1234L, storeReportingFree { 1234L }.usableStorageBytes())
+    }
+
+    @Test
+    fun `usableStorageBytes does not block a restore when the volume cannot be queried`() {
+        val store = storeReportingFree { throw IOException("no volume") }
+
+        assertEquals(Long.MAX_VALUE, store.usableStorageBytes())
+    }
+
+    private fun storeReportingFree(allocatableBytes: (File) -> Long) = ImageFileStore(
+        context = context,
+        ioDispatcher = Dispatchers.Unconfined,
+        decodeImage = { _, _ -> null },
+        decodeStream = { input, options -> BitmapFactory.decodeStream(input, null, options) },
+        transformBitmap = ::defaultTransform,
+        allocatableBytes = allocatableBytes
+    )
+
+    private fun sourceUriPath(uri: String): String = Uri.parse(uri).path!!
+
     private fun defaultTransform(bitmap: Bitmap, matrix: Matrix): Bitmap =
         Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 
     private companion object {
         const val STACK = "stack-1"
         const val MAX = 3072
+        const val MAX_BYTES = 1024L * 1024
+        val MAKE = ExifInterface.TAG_MAKE to "Backup Cam"
     }
 }
 

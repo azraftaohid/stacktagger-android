@@ -6,12 +6,14 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import me.azraftaohid.stacktagger.data.RoomStackRepository
+import me.azraftaohid.stacktagger.data.backup.ZipAppBackupManager
 import me.azraftaohid.stacktagger.data.db.StackDatabase
 import me.azraftaohid.stacktagger.data.demo.DemoContent
 import me.azraftaohid.stacktagger.data.export.AndroidStackExporter
 import me.azraftaohid.stacktagger.data.export.TagBitmapRenderer
 import me.azraftaohid.stacktagger.data.files.ImageFileStore
 import me.azraftaohid.stacktagger.data.settings.DataStoreSettingsRepository
+import me.azraftaohid.stacktagger.domain.AppBackupManager
 import me.azraftaohid.stacktagger.domain.SettingsRepository
 import me.azraftaohid.stacktagger.domain.StackExporter
 import me.azraftaohid.stacktagger.domain.StackRepository
@@ -23,11 +25,12 @@ import me.azraftaohid.stacktagger.ui.workspace.WorkspaceViewModel
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val fileStore = ImageFileStore(appContext)
+    private val stackDao = StackDatabase.getInstance(appContext).stackDao()
 
     val settingsRepository: SettingsRepository = DataStoreSettingsRepository.create(appContext)
 
     val stackRepository: StackRepository = RoomStackRepository(
-        stackDao = StackDatabase.getInstance(appContext).stackDao(),
+        stackDao = stackDao,
         fileStore = fileStore,
         settingsRepository = settingsRepository
     )
@@ -37,6 +40,14 @@ class AppContainer(context: Context) {
         settingsRepository = settingsRepository,
         fileStore = fileStore,
         renderer = TagBitmapRenderer(fileStore)
+    )
+
+    val appBackupManager: AppBackupManager = ZipAppBackupManager(
+        context = appContext,
+        stackDao = stackDao,
+        fileStore = fileStore,
+        settingsRepository = settingsRepository,
+        appVersion = BuildConfig.VERSION_NAME
     )
 
     /** True only in debug builds, where sample stacks and photos can be generated. */
