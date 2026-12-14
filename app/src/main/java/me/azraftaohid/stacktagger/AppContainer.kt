@@ -79,6 +79,7 @@ class AppContainer(context: Context) {
         initializer {
             SettingsViewModel(
                 repository = settingsRepository,
+                backupManager = appBackupManager,
                 versionName = BuildConfig.VERSION_NAME
             )
         }

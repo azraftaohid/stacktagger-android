@@ -1,5 +1,6 @@
 package me.azraftaohid.stacktagger.ui.navigation
 
+import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -47,11 +48,12 @@ private object StackTaggerRoutes {
 }
 
 /**
- * The app's navigation graph and its one snackbar host. It owns the Photo Picker launchers, so
- * a pick result is delivered even when the process died while the picker was open: the
- * new-stack result goes to the `home` destination's [StacksHomeViewModel], which restores its
- * draft from its `SavedStateHandle`, and the append result goes to the restored workspace
- * destination's [WorkspaceViewModel], which takes its stack from the route argument.
+ * The app's navigation graph and its one snackbar host. It owns the Photo Picker and backup
+ * document launchers, so a pick result is delivered even when the process died while the picker
+ * was open: the new-stack result goes to the `home` destination's [StacksHomeViewModel], which
+ * restores its draft from its `SavedStateHandle`, the append result goes to the restored
+ * workspace destination's [WorkspaceViewModel], which takes its stack from the route argument,
+ * and a backup document goes to the restored `settings` destination's [SettingsViewModel].
  */
 @Composable
 fun StackTaggerNavHost(
@@ -80,6 +82,19 @@ fun StackTaggerNavHost(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
         if (uris.isNotEmpty()) photosToAppend = uris.map(Uri::toString)
+    }
+    // Backup documents wait here the same way until the settings destination takes them.
+    var pendingBackupExportUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBackupImportUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(BACKUP_MIME_TYPE)
+    ) { uri ->
+        if (uri != null) pendingBackupExportUri = uri.toString()
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) pendingBackupImportUri = uri.toString()
     }
 
     // Each destination's own Scaffold owns the system-bar insets, so the root applies none
@@ -153,16 +168,53 @@ fun StackTaggerNavHost(
             composable(StackTaggerRoutes.SETTINGS) {
                 val settingsViewModel: SettingsViewModel =
                     viewModel(factory = settingsViewModelFactory)
+                LaunchedEffect(pendingBackupExportUri) {
+                    pendingBackupExportUri?.let { uri ->
+                        settingsViewModel.exportBackupTo(uri)
+                        pendingBackupExportUri = null
+                    }
+                }
+                LaunchedEffect(pendingBackupImportUri) {
+                    pendingBackupImportUri?.let { uri ->
+                        settingsViewModel.inspectBackupFrom(uri)
+                        pendingBackupImportUri = null
+                    }
+                }
                 SettingsRoute(
                     viewModel = settingsViewModel,
                     onBack = {
                         navController.popBackStack(StackTaggerRoutes.HOME, inclusive = false)
-                    }
+                    },
+                    onPickBackupExportDestination = {
+                        try {
+                            backupExportLauncher.launch(settingsViewModel.suggestedBackupFileName())
+                        } catch (ignored: ActivityNotFoundException) {
+                            showMessage(NO_FILE_PICKER_MESSAGE)
+                        }
+                    },
+                    onPickBackupImportSource = {
+                        try {
+                            backupImportLauncher.launch(BACKUP_OPEN_MIME_TYPES)
+                        } catch (ignored: ActivityNotFoundException) {
+                            showMessage(NO_FILE_PICKER_MESSAGE)
+                        }
+                    },
+                    showMessage = showMessage
                 )
             }
         }
     }
 }
+
+private const val BACKUP_MIME_TYPE = "application/zip"
+private const val NO_FILE_PICKER_MESSAGE = "No app on this device can pick a backup file."
+
+/** Backups are ZIPs, but some providers label them differently; validation decides. */
+private val BACKUP_OPEN_MIME_TYPES = arrayOf(
+    BACKUP_MIME_TYPE,
+    "application/x-zip-compressed",
+    "application/octet-stream"
+)
 
 private fun imageOnlyRequest() =
     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)

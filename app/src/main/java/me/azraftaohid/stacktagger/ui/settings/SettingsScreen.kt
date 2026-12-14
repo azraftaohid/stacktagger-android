@@ -2,6 +2,7 @@ package me.azraftaohid.stacktagger.ui.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +22,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -36,39 +40,76 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.ui.components.StudioSectionOverline
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 private const val SELECTED_ROW_ALPHA = 0.45f
+private const val DISABLED_ROW_ALPHA = 0.38f
 
-/** The `settings` destination: binds [SettingsScreen] to [viewModel]. */
+/**
+ * The `settings` destination: binds [SettingsScreen] and the backup dialogs to [viewModel].
+ * The caller owns the document pickers, so their results survive process death; it hands the
+ * picked URIs to [viewModel] itself.
+ */
 @Composable
-fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
+fun SettingsRoute(
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    onPickBackupExportDestination: () -> Unit,
+    onPickBackupImportSource: () -> Unit,
+    showMessage: (String) -> Unit
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val backupState by viewModel.backupState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.events.collect { event ->
+                when (event) {
+                    is SettingsEvent.ShowMessage -> showMessage(event.message)
+                }
+            }
+        }
+    }
     SettingsScreen(
         settings = settings,
         versionName = viewModel.versionName,
         maxImportDimensionOptions = viewModel.maxImportDimensionOptions,
         onKeepPhotoMetadataChange = viewModel::setKeepPhotoMetadata,
         onMaxImportDimensionChange = viewModel::setMaxImportDimension,
+        backupBusy = backupState != BackupTransferState.Idle,
+        onExportBackup = onPickBackupExportDestination,
+        onImportBackup = onPickBackupImportSource,
         onBack = onBack
+    )
+    BackupTransferDialogs(
+        state = backupState,
+        onConfirmImport = viewModel::confirmImport,
+        onDismissImport = viewModel::dismissImportConfirmation,
+        onCancelTransfer = viewModel::cancelActiveTransfer
     )
 }
 
 /**
  * App settings, with an app name and [versionName] footer below the last section. Shows only
- * the top bar until [settings] has been read.
+ * the top bar until [settings] has been read. The backup rows are disabled while [backupBusy].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +120,10 @@ fun SettingsScreen(
     onKeepPhotoMetadataChange: (Boolean) -> Unit,
     onMaxImportDimensionChange: (Int) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backupBusy: Boolean = false,
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {}
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -137,6 +181,32 @@ fun SettingsScreen(
                         options = maxImportDimensionOptions,
                         onSelect = onMaxImportDimensionChange
                     )
+                }
+                SettingsSection("Backup & Transfer") {
+                    Column {
+                        BackupActionRow(
+                            icon = Icons.Outlined.Archive,
+                            title = "Export app backup",
+                            description = "Save settings, stacks, photos (with original EXIF), " +
+                                "and tags to a .zip file.",
+                            enabled = !backupBusy,
+                            onClick = onExportBackup,
+                            tag = "btn_export_backup"
+                        )
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                        BackupActionRow(
+                            icon = Icons.Outlined.Unarchive,
+                            title = "Import app backup",
+                            description = "Merge into current data or replace everything " +
+                                "from a .zip backup.",
+                            enabled = !backupBusy,
+                            onClick = onImportBackup,
+                            tag = "btn_import_backup"
+                        )
+                    }
                 }
                 AppVersionFooter(versionName = versionName)
             }
@@ -224,6 +294,58 @@ private fun KeepPhotoMetadataRow(checked: Boolean, onCheckedChange: (Boolean) ->
         }
         Spacer(modifier = Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** A tappable action with an icon badge, a title, a description and a chevron. */
+@Composable
+private fun BackupActionRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    tag: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else DISABLED_ROW_ALPHA)
+            .padding(16.dp)
+            .testTag(tag)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
