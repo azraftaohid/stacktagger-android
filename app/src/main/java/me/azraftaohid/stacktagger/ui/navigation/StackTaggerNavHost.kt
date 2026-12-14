@@ -53,7 +53,11 @@ private object StackTaggerRoutes {
  * was open: the new-stack result goes to the `home` destination's [StacksHomeViewModel], which
  * restores its draft from its `SavedStateHandle`, the append result goes to the restored
  * workspace destination's [WorkspaceViewModel], which takes its stack from the route argument,
- * and a backup document goes to the restored `settings` destination's [SettingsViewModel].
+ * and a picked backup document goes to the destination that started the pick: `home`
+ * ([StacksHomeViewModel]) for the onboarding restore from the empty library, `settings`
+ * ([SettingsViewModel]) for backup export and import. After process death the restored back
+ * stack recreates that destination, which takes the document waiting here; only the current
+ * destination is composed when a result arrives, so no other destination can consume it.
  */
 @Composable
 fun StackTaggerNavHost(
@@ -96,6 +100,17 @@ fun StackTaggerNavHost(
     ) { uri ->
         if (uri != null) pendingBackupImportUri = uri.toString()
     }
+    // A device may have no document picker at all; say so instead of crashing.
+    val launchDocumentPicker: (launch: () -> Unit) -> Unit = { launch ->
+        try {
+            launch()
+        } catch (ignored: ActivityNotFoundException) {
+            showMessage(NO_FILE_PICKER_MESSAGE)
+        }
+    }
+    val openBackupImportPicker: () -> Unit = {
+        launchDocumentPicker { backupImportLauncher.launch(BACKUP_OPEN_MIME_TYPES) }
+    }
 
     // Each destination's own Scaffold owns the system-bar insets, so the root applies none
     // (applying them here too stacked a second navigation-bar inset on every screen). The
@@ -126,6 +141,12 @@ fun StackTaggerNavHost(
                         photosForNewStack = emptyList()
                     }
                 }
+                LaunchedEffect(pendingBackupImportUri) {
+                    pendingBackupImportUri?.let { uri ->
+                        homeViewModel.inspectBackupFrom(uri)
+                        pendingBackupImportUri = null
+                    }
+                }
                 StacksHomeRoute(
                     viewModel = homeViewModel,
                     onOpenStack = { stackId ->
@@ -139,6 +160,7 @@ fun StackTaggerNavHost(
                             launchSingleTop = true
                         }
                     },
+                    onImportBackup = openBackupImportPicker,
                     showMessage = showMessage
                 )
             }
@@ -186,19 +208,11 @@ fun StackTaggerNavHost(
                         navController.popBackStack(StackTaggerRoutes.HOME, inclusive = false)
                     },
                     onPickBackupExportDestination = {
-                        try {
+                        launchDocumentPicker {
                             backupExportLauncher.launch(settingsViewModel.suggestedBackupFileName())
-                        } catch (ignored: ActivityNotFoundException) {
-                            showMessage(NO_FILE_PICKER_MESSAGE)
                         }
                     },
-                    onPickBackupImportSource = {
-                        try {
-                            backupImportLauncher.launch(BACKUP_OPEN_MIME_TYPES)
-                        } catch (ignored: ActivityNotFoundException) {
-                            showMessage(NO_FILE_PICKER_MESSAGE)
-                        }
-                    },
+                    onPickBackupImportSource = openBackupImportPicker,
                     showMessage = showMessage
                 )
             }

@@ -1,6 +1,10 @@
 package me.azraftaohid.stacktagger.ui.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -17,7 +21,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.platform.app.InstrumentationRegistry
+import me.azraftaohid.stacktagger.domain.model.BackupProgress
 import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.testing.FakeAppBackupManager
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,15 +40,24 @@ class StacksHomeScreenTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `empty state shows a single CTA and no FAB or demo action without demo content`() {
+    fun `empty state shows create and restore CTAs and no FAB or demo action without demo`() {
         var opened = 0
-        setHome(stacks = emptyList(), onOpenNewStackDialog = { opened++ })
+        var imports = 0
+        setHome(
+            stacks = emptyList(),
+            onOpenNewStackDialog = { opened++ },
+            onImportBackup = { imports++ }
+        )
 
         composeRule.onNodeWithText("No Stacks Yet").assertIsDisplayed()
         composeRule.onNodeWithTag("home_topbar_divider").assertIsDisplayed()
         composeRule.onNodeWithTag("fab_new_stack").assertDoesNotExist()
         composeRule.onNodeWithTag("btn_empty_create_demo").assertDoesNotExist()
         composeRule.onNodeWithTag("btn_empty_choose_photos").performClick()
+        assertEquals(1, opened)
+        composeRule.onNodeWithText("Restore from Backup").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_empty_import_backup").performClick()
+        assertEquals(1, imports)
         assertEquals(1, opened)
     }
 
@@ -62,6 +77,7 @@ class StacksHomeScreenTest {
         composeRule.onNodeWithText("2 stacks · Offline").assertDoesNotExist()
         composeRule.onNodeWithTag("home_topbar_divider").assertIsDisplayed()
         composeRule.onNodeWithTag("fab_new_stack").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_empty_import_backup").assertDoesNotExist()
         composeRule.onNodeWithTag("stack_card_s2").assertIsDisplayed()
         composeRule.onNodeWithText("+2").assertIsDisplayed()
         composeRule.onNodeWithTag("delete_stack_s1").assertDoesNotExist()
@@ -162,11 +178,75 @@ class StacksHomeScreenTest {
         nameField.assertIsFocused()
     }
 
+    @Test
+    fun `restore confirmation shows the backup and offers only restore or cancel`() {
+        var confirms = 0
+        var dismisses = 0
+        composeRule.setContent {
+            StackTaggerTheme {
+                HomeRestoreConfirmDialog(
+                    summary = FakeAppBackupManager.SUMMARY,
+                    onConfirm = { confirms++ },
+                    onDismiss = { dismisses++ }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dialog_confirm_home_restore").assertIsDisplayed()
+        composeRule.onNodeWithText("Restore backup?").assertIsDisplayed()
+        composeRule.onNodeWithTag("backup_summary").assertIsDisplayed()
+        composeRule.onNodeWithTag("radio_import_mode_merge").assertDoesNotExist()
+        composeRule.onNodeWithTag("radio_import_mode_replace").assertDoesNotExist()
+        composeRule.onNodeWithTag("text_replace_all_warning").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("btn_confirm_home_restore").assert(hasText("Restore"))
+            .performClick()
+        composeRule.onNodeWithTag("btn_cancel_home_restore").assert(hasText("Cancel"))
+            .performClick()
+        assertEquals(1, confirms)
+        assertEquals(1, dismisses)
+    }
+
+    @Test
+    fun `restore dialogs follow the restore state`() {
+        var state by mutableStateOf<HomeRestoreState>(HomeRestoreState.Idle)
+        var cancels = 0
+        composeRule.setContent {
+            StackTaggerTheme {
+                HomeRestoreDialogs(
+                    state = state,
+                    onConfirmRestore = {},
+                    onDismissRestore = {},
+                    onCancelTransfer = { cancels++ }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dialog_backup_progress").assertDoesNotExist()
+        state = HomeRestoreState.Inspecting
+        composeRule.onNodeWithText("Checking Backup").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_cancel_backup").performClick()
+        assertEquals(1, cancels)
+
+        state = HomeRestoreState.AwaitingConfirmation("content://b", FakeAppBackupManager.SUMMARY)
+        composeRule.onNodeWithTag("dialog_backup_progress").assertDoesNotExist()
+        composeRule.onNodeWithTag("dialog_confirm_home_restore").assertIsDisplayed()
+
+        state = HomeRestoreState.Restoring(BackupProgress("Restoring photos…", 2, 5))
+        composeRule.onNodeWithTag("dialog_confirm_home_restore").assertDoesNotExist()
+        composeRule.onNodeWithText("Restoring Backup").assertIsDisplayed()
+        composeRule.onNodeWithText("2 / 5").assertIsDisplayed()
+
+        state = HomeRestoreState.Idle
+        composeRule.onNodeWithTag("dialog_backup_progress").assertDoesNotExist()
+    }
+
     private fun setHome(
         stacks: List<StackSummary>,
         onOpenNewStackDialog: () -> Unit = {},
         onDeleteStack: (String) -> Unit = {},
-        onOpenStack: (String) -> Unit = {}
+        onOpenStack: (String) -> Unit = {},
+        onImportBackup: () -> Unit = {}
     ) {
         composeRule.setContent {
             StackTaggerTheme {
@@ -177,7 +257,8 @@ class StacksHomeScreenTest {
                     onOpenNewStackDialog = onOpenNewStackDialog,
                     onCreateDemoStack = {},
                     onDeleteStack = onDeleteStack,
-                    onOpenSettings = {}
+                    onOpenSettings = {},
+                    onImportBackup = onImportBackup
                 )
             }
         }

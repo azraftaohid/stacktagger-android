@@ -12,10 +12,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -51,7 +54,8 @@ import org.robolectric.shadows.ShadowStorageManager
 /**
  * End-to-end backup on the real app (Room, photo files, DataStore and the ZIP manager): export
  * through the "create document" picker, merge the backup back in next to a newer local stack,
- * then replace everything with it and check the restored stack's photos, tags and counter.
+ * then replace everything with it and check the restored stack's photos, tags and counter;
+ * and the onboarding restore from the empty Home, which stays on Home throughout.
  * Only the platform's free-space query is shadowed (see [InternalVolumeStorageManager]).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -154,6 +158,113 @@ class BackupTransferSmokeTest {
         clickTag("filmstrip_image_2")
         waitForTag("tag_item_bag-02")
         waitForTagGone("tag_item_bag-01")
+    }
+
+    @Test
+    fun `empty home restores a backup in place, after a cancelled first attempt`() {
+        // 1. A backup of one stack whose two photos share the counter (bag-01, bag-02), then an
+        //    empty library again.
+        val originalStackId = createTaggedStack()
+        val backupFile = File(composeRule.activity.cacheDir, "onboarding-backup.zip")
+        val exported = runBlocking {
+            app().container.appBackupManager.exportBackup(Uri.fromFile(backupFile).toString()) {}
+        }
+        assertTrue("export failed: $exported", backupFile.length() > 0)
+        clearLibrary()
+        waitForTag("btn_empty_import_backup")
+
+        // 2. Cancelling the confirmation leaves the empty Home as it was.
+        pickBackupFromEmptyHome(backupFile)
+        waitForTag("dialog_confirm_home_restore")
+        assertOnHome()
+        composeRule.onNodeWithTag("backup_summary").assert(hasText("1 stack · 2 photos · 2 tags"))
+        assertEquals(0, nodeCount(exactTag("radio_import_mode_merge")))
+        assertEquals(0, nodeCount(exactTag("radio_import_mode_replace")))
+        clickTag("btn_cancel_home_restore")
+        waitForTagGone("dialog_confirm_home_restore")
+        assertOnHome()
+        composeRule.onNodeWithTag("btn_empty_import_backup").assertIsDisplayed()
+        assertTrue(stackIds().isEmpty())
+
+        // 3. Picking it again and confirming restores it on Home.
+        pickBackupFromEmptyHome(backupFile)
+        waitForTag("dialog_confirm_home_restore")
+        clickTag("btn_confirm_home_restore")
+        waitForText("Backup restored: 1 stack, 2 photos, 2 tags.")
+        waitForTagGone("dialog_backup_progress")
+        assertOnHome()
+
+        // 4. The restored stack's card is on Home at once, under a new ID, with its counts.
+        val restoredStackId = stackIds().single()
+        assertFalse(restoredStackId == originalStackId)
+        val card = "stack_card_$restoredStackId"
+        waitForTag(card)
+        val inCard = hasAnyAncestor(hasTestTag(card))
+        composeRule.onNode(hasText("2 photos") and inCard, useUnmergedTree = true).assertExists()
+        composeRule.onNode(hasText("2 tags") and inCard, useUnmergedTree = true).assertExists()
+        assertEquals(0, nodeCount(exactTag("btn_empty_import_backup")))
+
+        // 5. Its photos, tags and shared counter came back intact.
+        clickTag(card)
+        waitForTag("filmstrip_image_2")
+        waitForTag("tag_item_bag-01")
+        composeRule.onNodeWithTag("next_tag_preview_chip").assertTextEquals("bag-03")
+        clickTag("filmstrip_image_2")
+        waitForTag("tag_item_bag-02")
+        waitForTagGone("tag_item_bag-01")
+    }
+
+    @Test
+    fun `an invalid file picked from the empty home keeps the user on the empty home`() {
+        val notABackup = File(composeRule.activity.cacheDir, "not-a-backup.zip").apply {
+            writeText("not a zip")
+        }
+        waitForTag("btn_empty_import_backup")
+
+        pickBackupFromEmptyHome(notABackup)
+
+        waitForText("This file is not a valid StackTagger backup.")
+        waitForTagGone("dialog_backup_progress")
+        assertOnHome()
+        assertEquals(0, nodeCount(exactTag("dialog_confirm_home_restore")))
+        composeRule.onNodeWithTag("btn_empty_import_backup").assertIsDisplayed()
+        assertTrue(stackIds().isEmpty())
+    }
+
+    /** Builds a two-photo stack tagged bag-01 and bag-02 and returns to Home; returns its ID. */
+    private fun createTaggedStack(): String {
+        clickTag("btn_empty_choose_photos")
+        clickTag("btn_pick_gallery_images")
+        returnPickedPhotos(sourceJpeg("a.jpg"), sourceJpeg("b.jpg"))
+        waitForTag("filmstrip_image_2")
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-01")
+        clickTag("filmstrip_image_2")
+        waitForTagGone("tag_item_bag-01")
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-02")
+        val stackId = stackIds().single()
+        clickTag("btn_workspace_back")
+        waitForTag("stack_card_$stackId")
+        return stackId
+    }
+
+    /** Empties the library the way [tearDown] does; Home observes Room, so it turns empty. */
+    private fun clearLibrary() = runBlocking {
+        StackDatabase.getInstance(app()).stackDao().deleteAllStacks()
+        File(app().filesDir, "stacks").deleteRecursively()
+    }
+
+    private fun pickBackupFromEmptyHome(file: File) {
+        clickTag("btn_empty_import_backup")
+        returnDocument(Intent.ACTION_OPEN_DOCUMENT, Uri.fromFile(file))
+    }
+
+    /** Home's settings button is on screen and no Settings control is. */
+    private fun assertOnHome() {
+        assertTrue(nodeCount(exactTag("btn_open_settings")) > 0)
+        assertEquals(0, nodeCount(exactTag("btn_settings_back")))
+        assertEquals(0, nodeCount(exactTag("btn_import_backup")))
     }
 
     private fun openSettings() {

@@ -58,6 +58,7 @@ class AppContainer(context: Context) {
             StacksHomeViewModel(
                 savedStateHandle = createSavedStateHandle(),
                 repository = stackRepository,
+                backupManager = appBackupManager,
                 demoAvailable = demoAvailable
             )
         }

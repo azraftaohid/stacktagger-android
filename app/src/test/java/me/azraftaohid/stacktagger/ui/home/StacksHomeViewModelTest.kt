@@ -1,17 +1,24 @@
 package me.azraftaohid.stacktagger.ui.home
 
 import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.azraftaohid.stacktagger.domain.model.BackupImportMode
+import me.azraftaohid.stacktagger.domain.model.BackupImportResult
+import me.azraftaohid.stacktagger.domain.model.BackupInspectResult
+import me.azraftaohid.stacktagger.domain.model.BackupProgress
 import me.azraftaohid.stacktagger.domain.model.CreatedStack
 import me.azraftaohid.stacktagger.domain.model.ImportResult
 import me.azraftaohid.stacktagger.domain.model.StackSummary
+import me.azraftaohid.stacktagger.testing.FakeAppBackupManager
 import me.azraftaohid.stacktagger.testing.FakeStackRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,6 +32,7 @@ import org.junit.Test
 class StacksHomeViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val repository = FakeStackRepository()
+    private val backup = FakeAppBackupManager()
 
     @Before
     fun setUp() {
@@ -39,7 +47,7 @@ class StacksHomeViewModelTest {
     private fun viewModel(
         handle: SavedStateHandle = SavedStateHandle(),
         demoAvailable: Boolean = true
-    ) = StacksHomeViewModel(handle, repository, demoAvailable)
+    ) = StacksHomeViewModel(handle, repository, backup, demoAvailable)
 
     @Test
     fun `draft restored from SavedStateHandle creates the stack after process death`() = runTest {
@@ -261,5 +269,204 @@ class StacksHomeViewModelTest {
             "“B”, its 1 photo and 1 tag will be deleted. This cannot be undone.",
             deleteStackMessage(StackSummary("b", "B", 0L, 1, 1, emptyList()))
         )
+    }
+
+    // region restore from backup
+
+    @Test
+    fun `a valid backup awaits confirmation without restoring`() = runTest {
+        val vm = viewModel()
+        val events = collectEvents(vm)
+
+        vm.inspectBackupFrom(SOURCE)
+
+        assertEquals(
+            HomeRestoreState.AwaitingConfirmation(SOURCE, FakeAppBackupManager.SUMMARY),
+            vm.restoreState.value
+        )
+        assertEquals(listOf(SOURCE), backup.inspectCalls)
+        assertTrue(backup.importCalls.isEmpty())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `inspecting shows its own state until the manager answers`() = runTest {
+        backup.gate = CompletableDeferred()
+        val vm = viewModel()
+
+        vm.inspectBackupFrom(SOURCE)
+        assertEquals(HomeRestoreState.Inspecting, vm.restoreState.value)
+
+        backup.gate!!.complete(Unit)
+        assertTrue(vm.restoreState.value is HomeRestoreState.AwaitingConfirmation)
+    }
+
+    @Test
+    fun `an invalid backup returns to idle with its message`() = runTest {
+        backup.inspectResult =
+            BackupInspectResult.Invalid("This file is not a valid StackTagger backup.")
+        val vm = viewModel()
+        val events = collectEvents(vm)
+
+        vm.inspectBackupFrom(SOURCE)
+
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertEquals(listOf(message("This file is not a valid StackTagger backup.")), events)
+    }
+
+    @Test
+    fun `confirming restores in merge mode with progress and reports what was restored`() =
+        runTest {
+            val vm = viewModel()
+            val events = collectEvents(vm)
+            vm.inspectBackupFrom(SOURCE)
+            backup.progressSteps = listOf(BackupProgress("Restoring photos…", 3, 5))
+            backup.gate = CompletableDeferred()
+
+            vm.confirmRestoreBackup()
+
+            assertEquals(
+                HomeRestoreState.Restoring(BackupProgress("Restoring photos…", 3, 5)),
+                vm.restoreState.value
+            )
+            backup.gate!!.complete(Unit)
+            assertEquals(listOf(SOURCE to BackupImportMode.MERGE), backup.importCalls)
+            assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+            assertEquals(listOf(message("Backup restored: 2 stacks, 5 photos, 9 tags.")), events)
+        }
+
+    @Test
+    fun `restore failure shows the manager's message`() = runTest {
+        backup.importResult = { BackupImportResult.Failure("The backup could not be restored.") }
+        val vm = viewModel()
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+
+        vm.confirmRestoreBackup()
+
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertEquals(listOf(message("The backup could not be restored.")), events)
+    }
+
+    @Test
+    fun `dismissing the confirmation restores nothing`() = runTest {
+        val vm = viewModel()
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+
+        vm.dismissRestoreConfirmation()
+        vm.confirmRestoreBackup()
+
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertTrue(backup.importCalls.isEmpty())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `cancelling a restore stops it and ignores its late progress`() = runTest {
+        val vm = viewModel()
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+        backup.gate = CompletableDeferred()
+        vm.confirmRestoreBackup()
+
+        vm.cancelBackupTransfer()
+        backup.lastProgressSink!!.invoke(BackupProgress("Restoring photos…", 4, 5))
+
+        assertEquals(1, backup.cancellations)
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertEquals(listOf(message("Backup transfer cancelled.")), events)
+    }
+
+    @Test
+    fun `cancelling a restore that is already committing reports its real result`() = runTest {
+        val vm = viewModel()
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+        backup.progressSteps =
+            listOf(BackupProgress("Saving restored data…", 5, 5, cancellable = false))
+        backup.finishDespiteCancel = true
+        backup.gate = CompletableDeferred()
+        vm.confirmRestoreBackup()
+
+        vm.cancelBackupTransfer()
+        backup.gate!!.complete(Unit)
+
+        assertEquals(0, backup.cancellations)
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertEquals(listOf(message("Backup restored: 2 stacks, 5 photos, 9 tags.")), events)
+    }
+
+    @Test
+    fun `cancelling an inspection in flight returns to idle without asking to confirm`() = runTest {
+        backup.gate = CompletableDeferred()
+        val vm = viewModel()
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+
+        vm.cancelBackupTransfer()
+
+        assertEquals(1, backup.cancellations)
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertEquals(listOf(message("Backup transfer cancelled.")), events)
+        assertTrue(backup.importCalls.isEmpty())
+    }
+
+    @Test
+    fun `an inspection cancelled as it finishes does not ask to confirm`() = runTest {
+        backup.gate = CompletableDeferred()
+        backup.finishDespiteCancel = true
+        val vm = viewModel()
+        val events = collectEvents(vm)
+        vm.inspectBackupFrom(SOURCE)
+
+        vm.cancelBackupTransfer()
+        backup.gate!!.complete(Unit)
+
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+        assertEquals(listOf(message("Backup transfer cancelled.")), events)
+    }
+
+    @Test
+    fun `requests while a restore is pending or running are ignored`() = runTest {
+        val vm = viewModel()
+        vm.inspectBackupFrom(SOURCE)
+
+        vm.inspectBackupFrom("content://other")
+        assertEquals(listOf(SOURCE), backup.inspectCalls)
+
+        backup.gate = CompletableDeferred()
+        vm.confirmRestoreBackup()
+        vm.inspectBackupFrom("content://other")
+        vm.confirmRestoreBackup()
+
+        assertEquals(listOf(SOURCE), backup.inspectCalls)
+        assertEquals(1, backup.importCalls.size)
+        assertTrue(vm.restoreState.value is HomeRestoreState.Restoring)
+    }
+
+    @Test
+    fun `cancel with nothing running does nothing`() = runTest {
+        val vm = viewModel()
+        val events = collectEvents(vm)
+
+        vm.cancelBackupTransfer()
+
+        assertTrue(events.isEmpty())
+        assertEquals(HomeRestoreState.Idle, vm.restoreState.value)
+    }
+
+    // endregion
+
+    private fun TestScope.collectEvents(vm: StacksHomeViewModel): List<HomeEvent> {
+        val events = mutableListOf<HomeEvent>()
+        backgroundScope.launch(dispatcher) { vm.events.collect { events += it } }
+        return events
+    }
+
+    private fun message(text: String) = HomeEvent.ShowMessage(text)
+
+    private companion object {
+        const val SOURCE = "content://documents/old-backup.zip"
     }
 }

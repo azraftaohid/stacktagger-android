@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -72,12 +73,14 @@ fun StacksHomeRoute(
     onOpenStack: (stackId: String) -> Unit,
     onPickPhotosForNewStack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onImportBackup: () -> Unit,
     showMessage: (String) -> Unit
 ) {
     val stacks by viewModel.stacks.collectAsStateWithLifecycle()
     val isCreateDialogOpen by viewModel.isCreateDialogOpen.collectAsStateWithLifecycle()
     val importProgress by viewModel.importProgress.collectAsStateWithLifecycle()
     val stackPendingDeletion by viewModel.stackPendingDeletion.collectAsStateWithLifecycle()
+    val restoreState by viewModel.restoreState.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel, lifecycleOwner) {
@@ -98,7 +101,8 @@ fun StacksHomeRoute(
         onOpenNewStackDialog = viewModel::openCreateDialog,
         onCreateDemoStack = viewModel::loadSampleStack,
         onDeleteStack = viewModel::requestDeleteStack,
-        onOpenSettings = onOpenSettings
+        onOpenSettings = onOpenSettings,
+        onImportBackup = onImportBackup
     )
 
     stackPendingDeletion?.let { stack ->
@@ -122,6 +126,13 @@ fun StacksHomeRoute(
     }
 
     importProgress?.let { PhotoImportProgressDialog(progress = it) }
+
+    HomeRestoreDialogs(
+        state = restoreState,
+        onConfirmRestore = viewModel::confirmRestoreBackup,
+        onDismissRestore = viewModel::dismissRestoreConfirmation,
+        onCancelTransfer = viewModel::cancelBackupTransfer
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,6 +145,7 @@ fun StacksHomeScreen(
     onCreateDemoStack: () -> Unit,
     onDeleteStack: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onImportBackup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hasStacks = stacks.isNotEmpty()
@@ -266,6 +278,7 @@ fun StacksHomeScreen(
                 EmptyStacksState(
                     demoAvailable = demoAvailable,
                     onOpenNewStackDialog = onOpenNewStackDialog,
+                    onImportBackup = onImportBackup,
                     onCreateDemoStack = onCreateDemoStack
                 )
             }
@@ -303,6 +316,7 @@ private fun LibraryOverviewLine(stackCount: Int, totalPhotos: Int, totalTags: In
 private fun EmptyStacksState(
     demoAvailable: Boolean,
     onOpenNewStackDialog: () -> Unit,
+    onImportBackup: () -> Unit,
     onCreateDemoStack: () -> Unit
 ) {
     Column(
@@ -338,6 +352,15 @@ private fun EmptyStacksState(
             onClick = onOpenNewStackDialog,
             icon = Icons.Outlined.PhotoLibrary,
             modifier = Modifier.testTag("btn_empty_choose_photos")
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        StudioPillButton(
+            text = "Restore from Backup",
+            onClick = onImportBackup,
+            outlined = true,
+            icon = Icons.Outlined.Unarchive,
+            minHeight = 48.dp,
+            modifier = Modifier.testTag("btn_empty_import_backup")
         )
         if (demoAvailable) {
             Spacer(modifier = Modifier.height(10.dp))
