@@ -83,6 +83,8 @@ class WorkspaceViewModelTest {
         assertEquals(STACK_ID, vm.stackId)
         assertEquals(IMAGE_B, state.activeImage?.id)
         assertEquals(listOf("t3"), state.activeImageTags.map { it.id })
+        assertEquals(state.tagsByImageId[IMAGE_B], state.activeImageTags)
+        assertEquals(listOf("t1", "t2"), state.tagsByImageId[IMAGE_A]?.map { it.id })
         assertEquals(mapOf(IMAGE_A to 2, IMAGE_B to 1), state.tagCountsByImageId)
     }
 

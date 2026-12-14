@@ -49,6 +49,7 @@ private fun WorkspaceContent(
             stack = stack,
             activeImage = activeImage,
             activeImageTags = uiState.activeImageTags,
+            tagsByImageId = uiState.tagsByImageId,
             tagCountsByImageId = uiState.tagCountsByImageId,
             demoAvailable = uiState.demoAvailable,
             onBack = onBack,

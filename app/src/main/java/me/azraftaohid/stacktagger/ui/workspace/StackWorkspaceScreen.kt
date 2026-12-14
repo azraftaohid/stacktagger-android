@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,19 +136,14 @@ fun StackWorkspaceScreen(
     onAdjustCounterStep: (Int) -> Unit,
     onSetCounterDirect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    snackbarHostState: SnackbarHostState? = null
+    snackbarHostState: SnackbarHostState? = null,
+    /** Tags per photo id, for the neighbouring photos the pager slides in. */
+    tagsByImageId: Map<String, List<TagItem>> = emptyMap()
 ) {
     BackHandler(onBack = onBack)
 
     var showQuickCounterDialog by rememberSaveable { mutableStateOf(false) }
     var showGestureGuide by rememberSaveable { mutableStateOf(false) }
-
-    val photoIndex = stack.images.indexOfFirst { it.id == activeImage.id }
-    val photoOverlayLabel = if (photoIndex >= 0) {
-        "${photoIndex + 1} / ${stack.images.size} · ${activeImage.title}"
-    } else {
-        activeImage.title
-    }
 
     DarkStudioSystemBars()
 
@@ -248,16 +245,17 @@ fun StackWorkspaceScreen(
                 }
             }
         ) { innerPadding ->
-            ZoomableTaggingCanvas(
+            WorkspacePhotoPager(
+                stack = stack,
                 activeImage = activeImage,
-                tags = activeImageTags,
+                activeImageTags = activeImageTags,
+                tagsByImageId = tagsByImageId,
+                // The empty-photo hint sits where the snackbar does; give way to the message.
+                showEmptyWhisper = snackbarHostState?.currentSnackbarData == null,
+                onSelectImage = onSelectImage,
                 onPlaceTagAtNormalized = onPlaceTagAtNormalized,
                 onTagClicked = onTagClicked,
                 onTagMoved = onTagMoved,
-                photoOverlayLabel = photoOverlayLabel,
-                nextTagLabel = stack.nextFormattedLabel,
-                // The empty-photo hint sits where the snackbar does; give way to the message.
-                showEmptyWhisper = snackbarHostState?.currentSnackbarData == null,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -409,7 +407,8 @@ private fun GestureGuideDialog(onDismiss: () -> Unit) {
         "Tap" to "Place the next tag",
         "Tap tag" to "Edit or delete it",
         "Hold & drag" to "Move a tag",
-        "Pinch" to "Zoom in and out"
+        "Pinch" to "Zoom in and out",
+        "Swipe" to "Switch between photos"
     )
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -563,8 +562,22 @@ private fun BottomImageFilmstrip(
     // The photo whose actions menu is open.
     var menuImageId by remember { mutableStateOf<String?>(null) }
     val canRemoveImages = stack.images.size > 1
+    val listState = rememberLazyListState()
+
+    // Brings a newly selected photo's thumbnail fully into view; manual scrolling is left alone
+    // until the selection changes again.
+    val activeIndex = stack.images.indexOfFirst { it.id == activeImageId }
+    LaunchedEffect(activeImageId) {
+        if (activeIndex < 0) return@LaunchedEffect
+        val layoutInfo = listState.layoutInfo
+        val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+        val isFullyVisible = item != null && item.offset >= 0 &&
+            item.offset + item.size <= layoutInfo.viewportEndOffset
+        if (!isFullyVisible) listState.animateScrollToItem(activeIndex)
+    }
 
     LazyRow(
+        state = listState,
         modifier = Modifier.testTag("bottom_image_filmstrip"),
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

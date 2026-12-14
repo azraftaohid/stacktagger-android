@@ -69,6 +69,11 @@ data class WorkspaceUiState(
     val stack: ImageStack? = null,
     val activeImage: StackImage? = null,
     val activeImageTags: List<TagItem> = emptyList(),
+    /**
+     * Tags per photo id in placement order, computed once per stack emission so the photo pager
+     * draws a neighbouring photo's tags while it slides in.
+     */
+    val tagsByImageId: Map<String, List<TagItem>> = emptyMap(),
     /** Tags per photo id, computed once per stack emission for the filmstrip. */
     val tagCountsByImageId: Map<String, Int> = emptyMap(),
     val dialog: WorkspaceDialog? = null,
@@ -87,7 +92,10 @@ data class WorkspaceUiState(
 
 /** One stack emission with the values derived from it once. */
 internal class StackSnapshot(val stack: ImageStack) {
-    val tagCountsByImageId: Map<String, Int> = stack.tags.groupingBy { it.imageId }.eachCount()
+    val tagsByImageId: Map<String, List<TagItem>> = stack.tags
+        .groupBy { it.imageId }
+        .mapValues { (_, tags) -> tags.sortedBy { it.placementOrder } }
+    val tagCountsByImageId: Map<String, Int> = tagsByImageId.mapValues { (_, tags) -> tags.size }
 }
 
 /** Workspace state that is not stored in the database or the [SavedStateHandle]. */
@@ -113,11 +121,8 @@ internal fun buildUiState(
     return WorkspaceUiState(
         stack = stack,
         activeImage = activeImage,
-        activeImageTags = if (stack != null && activeImage != null) {
-            stack.tagsForImage(activeImage.id)
-        } else {
-            emptyList()
-        },
+        activeImageTags = activeImage?.let { snapshot?.tagsByImageId?.get(it.id) }.orEmpty(),
+        tagsByImageId = snapshot?.tagsByImageId.orEmpty(),
         tagCountsByImageId = snapshot?.tagCountsByImageId.orEmpty(),
         dialog = state.dialog,
         inspectedTag = inspectedTag,

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import java.io.File
 import java.io.FileOutputStream
@@ -66,7 +68,11 @@ class WorkspaceSmokeTest {
         clickTag("filmstrip_image_1")
         waitForTag("tag_item_bag-01")
 
-        // Delete the stack from Home through the card's overflow menu, after confirming.
+        deleteStackFromHome()
+    }
+
+    /** Goes back to Home and deletes the stack through its card's menu, after confirming. */
+    private fun deleteStackFromHome() {
         composeRule.onNodeWithTag("btn_workspace_back").performClick()
         val menuButton = SemanticsMatcher("stack menu button") { node ->
             node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("stack_menu_") == true
@@ -85,6 +91,50 @@ class WorkspaceSmokeTest {
         composeRule.onNodeWithTag("dialog_delete_stack").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_confirm_delete_stack").performClick()
         waitForTag("btn_empty_choose_photos")
+    }
+
+    /**
+     * Pages with the photo pager's own page actions, which settle a page the way a swipe does.
+     * A touch swipe is covered by StackWorkspaceScreenTest: under native graphics, Robolectric's
+     * instant vsync keeps the pager's page prefetch after a swipe re-rendering for minutes, and
+     * legacy graphics cannot import the photos.
+     */
+    @Test
+    fun `paging between photos keeps one shared counter across tag and undo`() {
+        composeRule.onNodeWithTag("btn_empty_choose_photos").performClick()
+        composeRule.onNodeWithTag("btn_pick_gallery_images").performClick()
+        returnPickedPhotos(sourceJpeg("a.jpg"), sourceJpeg("b.jpg"))
+        waitForTag("filmstrip_image_2")
+        waitForPhoto("1 / 2")
+
+        // Paging lands on photo 2, which continues the one counter.
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-01")
+        pagePhotos(forward = true)
+        waitForPhoto("2 / 2")
+        waitForTagGone("tag_item_bag-01")
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-02")
+        waitForNextTag("bag-03")
+
+        // Paging back shows photo 1 with its tag and leaves the counter alone.
+        pagePhotos(forward = false)
+        waitForPhoto("1 / 2")
+        waitForTag("tag_item_bag-01")
+        waitForTagGone("tag_item_bag-02")
+        waitForNextTag("bag-03")
+
+        // Undo removes bag-02 and pages to photo 2, where it was, which stays selected.
+        composeRule.onNodeWithTag("undo_button").performClick()
+        waitForNextTag("bag-02")
+        waitForPhoto("2 / 2")
+        waitForTagGone("tag_item_bag-01")
+        tapCanvasCenter()
+        waitForTag("tag_item_bag-02")
+        waitForNextTag("bag-03")
+        waitForPhoto("2 / 2")
+
+        deleteStackFromHome()
     }
 
     private fun returnPickedPhotos(vararg uris: Uri) {
@@ -117,6 +167,23 @@ class WorkspaceSmokeTest {
 
     private fun tapCanvasCenter() {
         composeRule.onNodeWithTag("tagging_canvas_box").performTouchInput { click(center) }
+    }
+
+    private fun pagePhotos(forward: Boolean) {
+        composeRule.onNodeWithTag("workspace_photo_pager").performSemanticsAction(
+            if (forward) SemanticsActions.PageRight else SemanticsActions.PageLeft
+        )
+    }
+
+    /** Waits until the canvas indicator shows the photo at [position], e.g. `2 / 3`. */
+    private fun waitForPhoto(position: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {
+        composeRule.onAllNodes(
+            SemanticsMatcher("photo $position") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag) == "canvas_photo_indicator" &&
+                    node.config.getOrNull(SemanticsProperties.Text)
+                        ?.any { it.text.startsWith("$position · ") } == true
+            }
+        ).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun waitForTag(tag: String) = composeRule.waitUntil(TIMEOUT_MILLIS) {

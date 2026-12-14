@@ -6,11 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -50,11 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEvent
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -68,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.io.File
 import java.util.Locale
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import me.azraftaohid.stacktagger.domain.logic.TagMetricsCalculator
@@ -83,6 +73,11 @@ import me.azraftaohid.stacktagger.ui.theme.MonoTypography
  * The zoomable photo with its tags. [photoOverlayLabel] (e.g. `1 / 3 · North Rack`) floats
  * top-left while not zoomed in; while the photo has no tags and [showEmptyWhisper] is true, a
  * whisper offers [nextTagLabel].
+ *
+ * Inside the workspace photo pager, [isActivePage] tells whether this page shows the selected
+ * photo: a page that stops being active fits its photo again, and only the active page carries
+ * the canvas test tags. [onPagerLockChanged] reports whether the active page needs the pager to
+ * stop paging (zoomed in or dragging a tag), and no tap places a tag while [isPagerScrolling].
  */
 @Composable
 fun ZoomableTaggingCanvas(
@@ -94,7 +89,10 @@ fun ZoomableTaggingCanvas(
     modifier: Modifier = Modifier,
     photoOverlayLabel: String? = null,
     nextTagLabel: String? = null,
-    showEmptyWhisper: Boolean = true
+    showEmptyWhisper: Boolean = true,
+    isActivePage: Boolean = true,
+    onPagerLockChanged: (Boolean) -> Unit = {},
+    isPagerScrolling: () -> Boolean = { false }
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // Zoom and pan are read only in graphicsLayer/offset lambdas and gesture handlers, so a
@@ -103,13 +101,26 @@ fun ZoomableTaggingCanvas(
     var panOffset by rememberSaveable(activeImage.id, stateSaver = OffsetSaver) {
         mutableStateOf(Offset.Zero)
     }
-    val isZoomedIn by remember(activeImage.id) { derivedStateOf { zoomScale > 1.03f } }
+    val isZoomedIn by remember(activeImage.id) {
+        derivedStateOf { zoomScale > ZOOM_PAN_THRESHOLD }
+    }
 
     // Transient 60fps drag coordinates map (tagId -> normalized Offset)
     val transientDragNormalized = remember(activeImage.id) {
         mutableStateMapOf<String, Offset>()
     }
     var draggingTagId by remember(activeImage.id) { mutableStateOf<String?>(null) }
+
+    PagerPageEffects(
+        isActivePage = isActivePage,
+        wouldLockPager = isZoomedIn || draggingTagId != null,
+        onPagerLockChanged = onPagerLockChanged,
+        onLeavePage = {
+            zoomScale = 1f
+            panOffset = Offset.Zero
+            draggingTagId = null
+        }
+    )
 
     // Clear transient drag entries once Room updates arrive
     LaunchedEffect(tags) {
@@ -129,6 +140,7 @@ fun ZoomableTaggingCanvas(
 
     val currentOnPlaceTag by rememberUpdatedState(onPlaceTagAtNormalized)
     val currentImageRect by rememberUpdatedState(imageRect)
+    val currentIsPagerScrolling by rememberUpdatedState(isPagerScrolling)
 
     Box(
         modifier = modifier
@@ -136,11 +148,14 @@ fun ZoomableTaggingCanvas(
             .background(CanvasDeep)
             .clipToBounds()
             .onSizeChanged { viewportSize = it }
-            .testTag("tagging_canvas_box")
+            .testTag(
+                if (isActivePage) "tagging_canvas_box" else "tagging_canvas_box_${activeImage.id}"
+            )
             .pointerInput(activeImage.id) {
                 detectCanvasGestures(
                     zoomScale = { zoomScale },
                     panOffset = { panOffset },
+                    isPagerScrolling = { currentIsPagerScrolling() },
                     onTransform = { newScale, newPan ->
                         zoomScale = newScale
                         panOffset = newPan
@@ -199,7 +214,7 @@ fun ZoomableTaggingCanvas(
         ) {
             HudPill(
                 text = { photoOverlayLabel.orEmpty() },
-                modifier = Modifier.testTag("canvas_photo_indicator")
+                modifier = Modifier.activePageTestTag("canvas_photo_indicator", isActivePage)
             )
         }
 
@@ -221,7 +236,7 @@ fun ZoomableTaggingCanvas(
                     zoomScale = 1f
                     panOffset = Offset.Zero
                 },
-                modifier = Modifier.testTag("reset_zoom_button")
+                modifier = Modifier.activePageTestTag("reset_zoom_button", isActivePage)
             )
         }
 
@@ -233,7 +248,7 @@ fun ZoomableTaggingCanvas(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 14.dp)
-                    .testTag("canvas_drag_whisper")
+                    .activePageTestTag("canvas_drag_whisper", isActivePage)
             )
         } else if (showEmptyWhisper && tags.isEmpty() && !nextTagLabel.isNullOrBlank()) {
             HudPill(
@@ -241,10 +256,32 @@ fun ZoomableTaggingCanvas(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 14.dp)
-                    .testTag("canvas_empty_whisper")
+                    .activePageTestTag("canvas_empty_whisper", isActivePage)
             )
         }
     }
+}
+
+/**
+ * Pager duties of a canvas page: reports through [onPagerLockChanged] whether the active page
+ * stops the pager ([wouldLockPager]: zoomed in or dragging a tag), and calls [onLeavePage] when
+ * the page stops being active, so the photo is fitted again when it comes back. Nothing is reset
+ * on the first composition of the active page, so a restored zoom survives activity recreation.
+ */
+@Composable
+private fun PagerPageEffects(
+    isActivePage: Boolean,
+    wouldLockPager: Boolean,
+    onPagerLockChanged: (Boolean) -> Unit,
+    onLeavePage: () -> Unit
+) {
+    val currentOnLeavePage by rememberUpdatedState(onLeavePage)
+    LaunchedEffect(isActivePage) {
+        if (!isActivePage) currentOnLeavePage()
+    }
+    val currentOnPagerLockChanged by rememberUpdatedState(onPagerLockChanged)
+    val locksPager = isActivePage && wouldLockPager
+    LaunchedEffect(locksPager) { currentOnPagerLockChanged(locksPager) }
 }
 
 /**
@@ -377,110 +414,6 @@ private fun CanvasTag(
 }
 
 /**
- * Canvas gesture loop. Refinement 2: one awaitEachGesture loop tracks maxPointers and
- * touchSlop so a 2-finger pinch-zoom never misfires as a single-tap tag drop. [onTap] gets
- * the down position of a gesture that stayed a single, unmoved pointer.
- */
-private suspend fun PointerInputScope.detectCanvasGestures(
-    zoomScale: () -> Float,
-    panOffset: () -> Offset,
-    onTransform: (newScale: Float, newPan: Offset) -> Unit,
-    onTap: (Offset) -> Unit
-) {
-    val touchSlop = viewConfiguration.touchSlop
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = true)
-        val downPos = down.position
-        var maxPointers = 1
-        var totalCentroidMove = 0f
-        var isTransforming = false
-
-        do {
-            val event = awaitPointerEvent()
-            val activePointers = event.changes.count { it.pressed }
-            maxPointers = max(maxPointers, activePointers)
-
-            // If any child overlay (e.g. a Tag badge drag) consumed the event, abort canvas gesture
-            if (event.changes.any { it.isConsumed }) {
-                maxPointers = 99
-                break
-            }
-
-            if (activePointers >= 2) {
-                if (handlePinch(event, zoomScale(), panOffset(), onTransform)) {
-                    isTransforming = true
-                }
-            } else if (activePointers == 1 && maxPointers == 1) {
-                val change = event.changes.firstOrNull()
-                if (change != null) {
-                    val distFromDown = (change.position - downPos).getDistance()
-                    totalCentroidMove = max(totalCentroidMove, distFromDown)
-                    val panned = totalCentroidMove > touchSlop &&
-                        handleSingleFingerPan(event, change, zoomScale(), panOffset(), onTransform)
-                    if (panned) {
-                        isTransforming = true
-                    }
-                }
-            }
-        } while (event.changes.any { it.pressed })
-
-        // Place tag ONLY if strictly 1 pointer, never transformed, and moved less than touchSlop
-        if (maxPointers == 1 && !isTransforming && totalCentroidMove < touchSlop) {
-            onTap(downPos)
-        }
-    }
-}
-
-/**
- * Applies a multi-pointer pinch/pan step and consumes every moved change. Returns true when
- * the event changed zoom or pan.
- */
-private fun PointerInputScope.handlePinch(
-    event: PointerEvent,
-    oldScale: Float,
-    oldPan: Offset,
-    onTransform: (newScale: Float, newPan: Offset) -> Unit
-): Boolean {
-    val zoomChange = event.calculateZoom()
-    val panChange = event.calculatePan()
-    val transformed = zoomChange != 1f || panChange != Offset.Zero
-    if (transformed) {
-        val centroid = event.calculateCentroid(useCurrent = false)
-        val newScale = (oldScale * zoomChange).coerceIn(1f, 5f)
-        val actualZoomRatio = newScale / oldScale
-        val viewportCenter = Offset(size.width / 2f, size.height / 2f)
-
-        // Zoom around pinch centroid while keeping TransformOrigin.Center math consistent
-        val centroidFromCenter = centroid - viewportCenter
-        val updatedPan = (oldPan + panChange) * actualZoomRatio +
-            centroidFromCenter * (1f - actualZoomRatio)
-
-        onTransform(newScale, clampPanOffset(updatedPan, newScale, size))
-    }
-    event.changes.forEach {
-        if (it.positionChanged()) it.consume()
-    }
-    return transformed
-}
-
-/** Pans with one finger while zoomed in; returns true when it panned. */
-private fun PointerInputScope.handleSingleFingerPan(
-    event: PointerEvent,
-    change: PointerInputChange,
-    zoom: Float,
-    pan: Offset,
-    onTransform: (newScale: Float, newPan: Offset) -> Unit
-): Boolean {
-    if (zoom <= 1.01f) return false
-    val panDelta = event.calculatePan()
-    onTransform(zoom, clampPanOffset(pan + panDelta, zoom, size))
-    if (change.positionChanged()) {
-        change.consume()
-    }
-    return true
-}
-
-/**
  * Maps a tap at [downPos] on the zoomed/panned viewport back to normalized (0..1) image
  * coordinates, or null when the tap falls outside the image or the image has no size yet.
  */
@@ -517,16 +450,6 @@ private fun calculateAspectFitRect(
     val left = (viewportWidth - fittedWidth) / 2f
     val top = (viewportHeight - fittedHeight) / 2f
     return Rect(left, top, left + fittedWidth, top + fittedHeight)
-}
-
-private fun clampPanOffset(offset: Offset, scale: Float, viewportSize: IntSize): Offset {
-    if (scale <= 1f) return Offset.Zero
-    val maxPanX = (viewportSize.width * (scale - 1f)) / 2f
-    val maxPanY = (viewportSize.height * (scale - 1f)) / 2f
-    return Offset(
-        x = offset.x.coerceIn(-maxPanX, maxPanX),
-        y = offset.y.coerceIn(-maxPanY, maxPanY)
-    )
 }
 
 /**
@@ -585,6 +508,10 @@ private fun HudPill(
         }
     }
 }
+
+/** Tags [tag] only on the active pager page, so neighbouring pages never duplicate it. */
+private fun Modifier.activePageTestTag(tag: String, isActivePage: Boolean): Modifier =
+    if (isActivePage) testTag(tag) else this
 
 /** Badge growth with zoom, clamped to 1.0x..1.22x. */
 private fun badgeZoomMultiplier(zoomScale: Float): Float =
