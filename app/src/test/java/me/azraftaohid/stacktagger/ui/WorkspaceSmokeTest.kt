@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import java.io.File
 import java.io.FileOutputStream
@@ -109,9 +107,12 @@ class WorkspaceSmokeTest {
         return Uri.fromFile(file)
     }
 
-    /** Clicks through semantics, so a snackbar over the node cannot take the touch. */
+    /**
+     * Taps [tag] with a real touch, so a snackbar drawn over it (after stack creation or Undo)
+     * would take the tap and fail the flow.
+     */
     private fun clickTag(tag: String) {
-        composeRule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag(tag).performClick()
     }
 
     private fun tapCanvasCenter() {

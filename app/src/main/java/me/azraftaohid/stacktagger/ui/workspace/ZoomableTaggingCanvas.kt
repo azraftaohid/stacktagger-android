@@ -81,7 +81,8 @@ import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 /**
  * The zoomable photo with its tags. [photoOverlayLabel] (e.g. `1 / 3 · North Rack`) floats
- * top-left while not zoomed in; while the photo has no tags, a whisper offers [nextTagLabel].
+ * top-left while not zoomed in; while the photo has no tags and [showEmptyWhisper] is true, a
+ * whisper offers [nextTagLabel].
  */
 @Composable
 fun ZoomableTaggingCanvas(
@@ -92,7 +93,8 @@ fun ZoomableTaggingCanvas(
     onTagMoved: (String, Float, Float) -> Unit,
     modifier: Modifier = Modifier,
     photoOverlayLabel: String? = null,
-    nextTagLabel: String? = null
+    nextTagLabel: String? = null,
+    showEmptyWhisper: Boolean = true
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     // Zoom and pan are read only in graphicsLayer/offset lambdas and gesture handlers, so a
@@ -233,7 +235,7 @@ fun ZoomableTaggingCanvas(
                     .padding(bottom = 14.dp)
                     .testTag("canvas_drag_whisper")
             )
-        } else if (tags.isEmpty() && !nextTagLabel.isNullOrBlank()) {
+        } else if (showEmptyWhisper && tags.isEmpty() && !nextTagLabel.isNullOrBlank()) {
             HudPill(
                 text = { "Tap anywhere to place $nextTagLabel" },
                 modifier = Modifier

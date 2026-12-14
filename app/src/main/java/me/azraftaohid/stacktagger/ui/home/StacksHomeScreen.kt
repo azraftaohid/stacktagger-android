@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -57,6 +58,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.ui.components.StudioPillButton
+import me.azraftaohid.stacktagger.ui.components.StudioSnackbarHost
 import me.azraftaohid.stacktagger.ui.countOf
 import me.azraftaohid.stacktagger.ui.workspace.PhotoImportProgressDialog
 
@@ -74,7 +76,8 @@ fun StacksHomeRoute(
     onPickPhotosForNewStack: () -> Unit,
     onOpenSettings: () -> Unit,
     onImportBackup: () -> Unit,
-    showMessage: (String) -> Unit
+    showMessage: (String) -> Unit,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     val stacks by viewModel.stacks.collectAsStateWithLifecycle()
     val isCreateDialogOpen by viewModel.isCreateDialogOpen.collectAsStateWithLifecycle()
@@ -102,7 +105,8 @@ fun StacksHomeRoute(
         onCreateDemoStack = viewModel::loadSampleStack,
         onDeleteStack = viewModel::requestDeleteStack,
         onOpenSettings = onOpenSettings,
-        onImportBackup = onImportBackup
+        onImportBackup = onImportBackup,
+        snackbarHostState = snackbarHostState
     )
 
     stackPendingDeletion?.let { stack ->
@@ -146,7 +150,8 @@ fun StacksHomeScreen(
     onDeleteStack: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onImportBackup: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     val hasStacks = stacks.isNotEmpty()
     val totalPhotos = remember(stacks) { stacks.sumOf { it.imageCount } }
@@ -155,6 +160,8 @@ fun StacksHomeScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        // Material places the snackbar above the FAB and the navigation bar.
+        snackbarHost = { StudioSnackbarHost(snackbarHostState) },
         topBar = {
             Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
                 TopAppBar(

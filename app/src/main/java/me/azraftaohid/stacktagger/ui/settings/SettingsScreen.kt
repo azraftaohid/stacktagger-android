@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import me.azraftaohid.stacktagger.domain.model.AppSettings
 import me.azraftaohid.stacktagger.ui.components.StudioSectionOverline
+import me.azraftaohid.stacktagger.ui.components.StudioSnackbarHost
 import me.azraftaohid.stacktagger.ui.theme.MonoTypography
 
 private const val SELECTED_ROW_ALPHA = 0.45f
@@ -74,7 +76,8 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onPickBackupExportDestination: () -> Unit,
     onPickBackupImportSource: () -> Unit,
-    showMessage: (String) -> Unit
+    showMessage: (String) -> Unit,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val backupState by viewModel.backupState.collectAsStateWithLifecycle()
@@ -97,7 +100,8 @@ fun SettingsRoute(
         backupBusy = backupState != BackupTransferState.Idle,
         onExportBackup = onPickBackupExportDestination,
         onImportBackup = onPickBackupImportSource,
-        onBack = onBack
+        onBack = onBack,
+        snackbarHostState = snackbarHostState
     )
     BackupTransferDialogs(
         state = backupState,
@@ -123,11 +127,13 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     backupBusy: Boolean = false,
     onExportBackup: () -> Unit = {},
-    onImportBackup: () -> Unit = {}
+    onImportBackup: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { StudioSnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(

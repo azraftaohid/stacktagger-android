@@ -24,6 +24,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import me.azraftaohid.stacktagger.domain.model.BackupProgress
 import me.azraftaohid.stacktagger.domain.model.StackSummary
 import me.azraftaohid.stacktagger.testing.FakeAppBackupManager
+import me.azraftaohid.stacktagger.testing.ShowMessageEffect
+import me.azraftaohid.stacktagger.testing.TestSnackbar
+import me.azraftaohid.stacktagger.ui.components.SNACKBAR_TEST_TAG
 import me.azraftaohid.stacktagger.ui.theme.StackTaggerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,6 +41,9 @@ import org.robolectric.annotation.Config
 class StacksHomeScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /** The snackbar [setHome] gives the screen, if any. */
+    private var snackbar: TestSnackbar? = null
 
     @Test
     fun `empty state shows create and restore CTAs and no FAB or demo action without demo`() {
@@ -88,6 +94,22 @@ class StacksHomeScreenTest {
 
         composeRule.onNodeWithTag("stack_card_s2").performClick()
         assertEquals(listOf("s2"), opened)
+    }
+
+    @Test
+    fun `snackbar sits above the FAB and leaves it tappable`() {
+        var opened = 0
+        snackbar = TestSnackbar(message = { "Deleted Shelf B" })
+        setHome(stacks = listOf(summary("s1", "Shelf A")), onOpenNewStackDialog = { opened++ })
+
+        val snackbarBounds = composeRule.onNodeWithTag(SNACKBAR_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fab = composeRule.onNodeWithTag("fab_new_stack").getUnclippedBoundsInRoot()
+        assertTrue("snackbar $snackbarBounds overlaps FAB $fab", snackbarBounds.bottom <= fab.top)
+
+        composeRule.onNodeWithTag("fab_new_stack").performClick()
+        assertEquals(1, opened)
     }
 
     @Test
@@ -248,7 +270,9 @@ class StacksHomeScreenTest {
         onOpenStack: (String) -> Unit = {},
         onImportBackup: () -> Unit = {}
     ) {
+        val snackbar = snackbar
         composeRule.setContent {
+            snackbar?.ShowMessageEffect()
             StackTaggerTheme {
                 StacksHomeScreen(
                     stacks = stacks,
@@ -258,7 +282,8 @@ class StacksHomeScreenTest {
                     onCreateDemoStack = {},
                     onDeleteStack = onDeleteStack,
                     onOpenSettings = {},
-                    onImportBackup = onImportBackup
+                    onImportBackup = onImportBackup,
+                    snackbarHostState = snackbar?.hostState
                 )
             }
         }

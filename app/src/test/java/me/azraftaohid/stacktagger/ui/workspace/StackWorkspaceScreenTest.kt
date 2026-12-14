@@ -7,16 +7,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -26,6 +31,9 @@ import me.azraftaohid.stacktagger.domain.model.IncrementConfig
 import me.azraftaohid.stacktagger.domain.model.IncrementStrategy
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagStyle
+import me.azraftaohid.stacktagger.testing.ShowMessageEffect
+import me.azraftaohid.stacktagger.testing.TestSnackbar
+import me.azraftaohid.stacktagger.ui.components.SNACKBAR_TEST_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +51,10 @@ class StackWorkspaceScreenTest {
 
     private var hostActivity: Activity? = null
     private var openedConfigTab: Int? = null
+    private val selectedImageIds = mutableListOf<String>()
+
+    /** The snackbar [setScreen] gives the screen, if any. */
+    private var snackbar: TestSnackbar? = null
 
     @Test
     fun `without demo content the add tile opens the gallery directly`() {
@@ -132,6 +144,62 @@ class StackWorkspaceScreenTest {
     }
 
     @Test
+    fun `snackbar sits above the whole bottom dock`() {
+        snackbar = TestSnackbar(message = { "Undid bag-03" })
+        setScreen(photoCount = 3)
+
+        val snackbarBounds = composeRule.onNodeWithTag(SNACKBAR_TEST_TAG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dock = composeRule.onNodeWithTag("workspace_bottom_dock").getUnclippedBoundsInRoot()
+        val filmstrip = composeRule.onNodeWithTag("bottom_image_filmstrip")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "snackbar $snackbarBounds overlaps dock $dock",
+            snackbarBounds.bottom <= dock.top
+        )
+        assertTrue(
+            "snackbar $snackbarBounds overlaps filmstrip",
+            snackbarBounds.bottom <= filmstrip.top
+        )
+    }
+
+    @Test
+    fun `filmstrip takes swipes and taps while a snackbar shows`() {
+        snackbar = TestSnackbar(message = { "Created North Rack" })
+        setScreen(photoCount = 10)
+        composeRule.onNodeWithTag(SNACKBAR_TEST_TAG).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("filmstrip_image_2").performClick()
+        assertEquals(listOf("img-2"), selectedImageIds)
+
+        assertFalse(isDisplayed("filmstrip_image_10"))
+        composeRule.onNodeWithTag("bottom_image_filmstrip").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertTrue(isDisplayed("filmstrip_image_10"))
+        assertFalse(isDisplayed("filmstrip_image_1"))
+
+        composeRule.onNodeWithTag("filmstrip_image_10").performClick()
+        assertEquals(listOf("img-2", "img-10"), selectedImageIds)
+    }
+
+    @Test
+    fun `empty photo whisper gives way to a snackbar`() {
+        var message by mutableStateOf<String?>(null)
+        val hostState = TestSnackbar(message = { message }).also { snackbar = it }.hostState
+        setScreen(photoCount = 1)
+        composeRule.onNodeWithTag("canvas_empty_whisper").assertIsDisplayed()
+
+        message = "Undid bag-03"
+        composeRule.onNodeWithTag(SNACKBAR_TEST_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_empty_whisper").assertDoesNotExist()
+
+        composeRule.runOnIdle { hostState.currentSnackbarData?.dismiss() }
+        composeRule.onNodeWithTag(SNACKBAR_TEST_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag("canvas_empty_whisper").assertIsDisplayed()
+    }
+
+    @Test
     fun `quick counter jumps of an alphabetic stack stop at A`() {
         composeRule.setContent {
             QuickCounterDialog(
@@ -171,6 +239,7 @@ class StackWorkspaceScreenTest {
         onRemoveImage: (String) -> Unit = {},
         shown: () -> Boolean = { true }
     ) {
+        val snackbar = snackbar
         val images = (1..photoCount).map { n ->
             StackImage(
                 id = "img-$n",
@@ -194,6 +263,7 @@ class StackWorkspaceScreenTest {
         composeRule.setContent {
             hostActivity = LocalActivity.current
             if (!shown()) return@setContent
+            snackbar?.ShowMessageEffect()
             StackWorkspaceScreen(
                 stack = stack,
                 activeImage = images.first(),
@@ -201,7 +271,7 @@ class StackWorkspaceScreenTest {
                 tagCountsByImageId = emptyMap(),
                 demoAvailable = demoAvailable,
                 onBack = {},
-                onSelectImage = {},
+                onSelectImage = { selectedImageIds += it },
                 onAddGalleryImages = onAddGalleryImages,
                 onAddDemoAngle = {},
                 onRemoveImage = onRemoveImage,
@@ -213,8 +283,14 @@ class StackWorkspaceScreenTest {
                 onOpenStackSettings = {},
                 onOpenExportSheet = {},
                 onAdjustCounterStep = {},
-                onSetCounterDirect = {}
+                onSetCounterDirect = {},
+                snackbarHostState = snackbar?.hostState
             )
         }
     }
+
+    /** Whether [tag] is composed and at least partly inside the viewport. */
+    private fun isDisplayed(tag: String): Boolean =
+        composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() &&
+            composeRule.onNodeWithTag(tag).isDisplayed()
 }

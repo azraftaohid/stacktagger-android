@@ -3,6 +3,7 @@ package me.azraftaohid.stacktagger.ui.workspace
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +21,8 @@ fun WorkspaceRoute(
     viewModel: WorkspaceViewModel,
     onBack: () -> Unit,
     onPickPhotosToAppend: () -> Unit,
-    showMessage: (String) -> Unit
+    showMessage: (String) -> Unit,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     WorkspaceEventEffect(viewModel, showMessage)
@@ -28,7 +30,7 @@ fun WorkspaceRoute(
     // Every sheet and dialog of the workspace shares the dark studio scheme, so none of them
     // flashes a light surface over the dark canvas when the system is in light mode.
     StackTaggerTheme(darkTheme = true) {
-        WorkspaceContent(uiState, viewModel, onBack, onPickPhotosToAppend)
+        WorkspaceContent(uiState, viewModel, onBack, onPickPhotosToAppend, snackbarHostState)
     }
 }
 
@@ -37,7 +39,8 @@ private fun WorkspaceContent(
     uiState: WorkspaceUiState,
     viewModel: WorkspaceViewModel,
     onBack: () -> Unit,
-    onPickPhotosToAppend: () -> Unit
+    onPickPhotosToAppend: () -> Unit,
+    snackbarHostState: SnackbarHostState?
 ) {
     val stack = uiState.stack
     val activeImage = uiState.activeImage
@@ -63,7 +66,8 @@ private fun WorkspaceContent(
             onOpenStackSettings = { viewModel.showDialog(WorkspaceDialog.StackSettings) },
             onOpenExportSheet = { viewModel.showDialog(WorkspaceDialog.Export) },
             onAdjustCounterStep = viewModel::adjustCounterByStep,
-            onSetCounterDirect = viewModel::setCounter
+            onSetCounterDirect = viewModel::setCounter,
+            snackbarHostState = snackbarHostState
         )
         WorkspaceDialogs(uiState, viewModel)
     }

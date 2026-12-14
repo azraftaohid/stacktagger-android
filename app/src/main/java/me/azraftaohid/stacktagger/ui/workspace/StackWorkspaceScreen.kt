@@ -54,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -100,6 +101,7 @@ import me.azraftaohid.stacktagger.R
 import me.azraftaohid.stacktagger.domain.model.ImageStack
 import me.azraftaohid.stacktagger.domain.model.StackImage
 import me.azraftaohid.stacktagger.domain.model.TagItem
+import me.azraftaohid.stacktagger.ui.components.StudioSnackbarHost
 import me.azraftaohid.stacktagger.ui.countOf
 import me.azraftaohid.stacktagger.ui.theme.CanvasDeep
 import me.azraftaohid.stacktagger.ui.theme.FrostedChip
@@ -131,7 +133,8 @@ fun StackWorkspaceScreen(
     onOpenExportSheet: () -> Unit,
     onAdjustCounterStep: (Int) -> Unit,
     onSetCounterDirect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -166,6 +169,9 @@ fun StackWorkspaceScreen(
         Scaffold(
             modifier = modifier.fillMaxSize(),
             containerColor = CanvasDeep,
+            // Material places the snackbar above the whole dock, so it never covers the
+            // filmstrip or takes its swipes and taps.
+            snackbarHost = { StudioSnackbarHost(snackbarHostState) },
             topBar = {
                 WorkspaceTopBar(
                     stack = stack,
@@ -186,6 +192,7 @@ fun StackWorkspaceScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("workspace_bottom_dock")
                         // A hairline along the top edge and corners only, so the dock reads as
                         // lifted without outlining the screen's side and bottom edges.
                         .drawWithCache {
@@ -249,6 +256,8 @@ fun StackWorkspaceScreen(
                 onTagMoved = onTagMoved,
                 photoOverlayLabel = photoOverlayLabel,
                 nextTagLabel = stack.nextFormattedLabel,
+                // The empty-photo hint sits where the snackbar does; give way to the message.
+                showEmptyWhisper = snackbarHostState?.currentSnackbarData == null,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -556,6 +565,7 @@ private fun BottomImageFilmstrip(
     val canRemoveImages = stack.images.size > 1
 
     LazyRow(
+        modifier = Modifier.testTag("bottom_image_filmstrip"),
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
